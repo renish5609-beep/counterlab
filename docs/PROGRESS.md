@@ -29,3 +29,16 @@ Times are US Central (CST) on 2026-12-20. Submission closes 2026-12-21 at 01:59 
 - Public URL https://counterlab-psi.vercel.app returns 200. An invalid URL gets HTTP 400. The Monty Hall build made 3 live Monid calls (HTTP 200) and produced a live OpenUI program (~32 s).
 - Clean Playwright session against the live URL: Monty Hall random host gives 360/695 vs 335/695 with 305 excluded. Projectile at h = 30 m gives a best angle of 32.5°. 0 API calls after interactions in both.
 - Secrets are set in the Vercel dashboard by the owner as server-only variables. `OPENUI_MODEL` is a plain variable.
+
+## Refinement pass (2026-12-20)
+
+Implemented and verified:
+- **Monid provenance.** Per call: endpoint, HTTP status, live or cached, CounterLab round trip, Monid run time (`completedAt - createdAt`), `runId`, `cost`, `price`, `maxCost: 0`. Run ids were cross-checked with `GET /v1/runs/{id}` (`scripts/monid-verify.mjs`). Input schema re-checked with `/v1/inspect`.
+- **Source-grounded assumptions.** Each assumption is "Stated in the video at m:ss" with a verbatim caption excerpt, "Standard model assumption · not stated in the video", or "Changed by you". On the real captions: Numberphile 4/4 stated; Flipping Physics 2/4 stated (gravity, same height), with drag and level ground correctly marked as not stated.
+- **Six-case Monty Hall view** (`CaseGrid`, `montyCases`): 4 of 6 → 2 of 4, the same two pivotal cases, reversible, keyboard-operable, bound to `$protocol`.
+- **Focus-driven composition.** Three claims about one video produced three different component sets and layouts (`docs/compositions/`).
+- **Latency.** `reasoning_effort: low` on both Gateway calls. Monty sample (cached Monid) 29.1 s → 12.3 s; fully live projectile 16.4 s. Repeat analyses reused for 6 h and labelled.
+- **Reliability.** Run-id stale-response guard, Cancel, 125 s client timeout, evidence preview while composing, aborted builds stop cleanly.
+- **Security.** Same-origin check (403), JSON-only (415), CSP and security headers, Monid daily live ceiling, `maxCost: 0`.
+- **Projectile.** True-scale plot (or a labelled stretch), headline best angle, independent references (numerical integration, brute-force sweep).
+- **Tests.** 36 unit tests; `scripts/e2e.cjs` 21/21 on the production build (axe WCAG 2 A/AA clean on landing and both labs; iPhone 13 no overflow).

@@ -11,6 +11,7 @@ import {
 } from "@openuidev/react-lang";
 import { z } from "zod";
 import { ChoiceGroupView, SliderView } from "./views/controls";
+import { CaseGridView } from "./views/cases";
 import { ConvergenceView, DoorStageView, MontyExplainerView, MontyResultsView } from "./views/monty";
 import { ProjectileExplainerView, ProjectileMetricsView, RangeCurveView, TrajectoryPlotView } from "./views/projectile";
 import { AssumptionsView, ClaimCardView, LimitsView, SourceCardView, ViewerQuestionsView } from "./views/source";
@@ -209,6 +210,18 @@ const DoorStage = defineComponent({
   component: ({ props }) => <DoorStageView {...props} />,
 });
 
+const CaseGrid = defineComponent({
+  name: "CaseGrid",
+  description:
+    "monty_hall: the central insight. The six equally likely cases (car door x the host's coin), each inspectable, with a built-in Host knows / Host guesses switch bound to $protocol. Shows exactly which two switch-winning cases a guessing host removes (2/3 becomes 1/2). Pass CaseGrid($protocol). Always include it, prominently.",
+  props: z.object({ protocol: reactive(z.string().optional()) }),
+  component: function CaseGridImpl({ props }) {
+    const field = useStateField("protocol", props.protocol);
+    const streaming = useIsStreaming();
+    return <CaseGridView protocol={field.value ?? "knowing"} onProtocol={(p) => field.setValue(p)} disabled={streaming} />;
+  },
+});
+
 const MontyResults = defineComponent({
   name: "MontyResults",
   description:
@@ -278,6 +291,7 @@ const contentRefs = () =>
     SeedControl.ref,
     ActionButton.ref,
     DoorStage.ref,
+    CaseGrid.ref,
     MontyResults.ref,
     Convergence.ref,
     MontyExplainer.ref,
@@ -357,6 +371,7 @@ export const library = createLibrary({
     SeedControl,
     ActionButton,
     DoorStage,
+    CaseGrid,
     MontyResults,
     Convergence,
     MontyExplainer,
@@ -370,7 +385,7 @@ export const library = createLibrary({
     { name: "Grounding (server data, no free text)", components: ["SourceCard", "ClaimCard", "Assumptions", "ViewerQuestions", "Limits"] },
     { name: "Text", components: ["Question", "Note"] },
     { name: "Controls", components: ["ChoiceGroup", "Choice", "Slider", "SeedControl", "ActionButton"] },
-    { name: "Monty Hall visuals", components: ["DoorStage", "MontyResults", "Convergence", "MontyExplainer"] },
+    { name: "Monty Hall visuals", components: ["CaseGrid", "MontyResults", "DoorStage", "Convergence", "MontyExplainer"] },
     { name: "Projectile visuals", components: ["TrajectoryPlot", "RangeCurve", "ProjectileMetrics", "ProjectileExplainer"] },
   ],
 });

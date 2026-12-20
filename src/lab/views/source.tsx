@@ -89,18 +89,40 @@ export function AssumptionsView({ state }: { state: unknown }) {
   if (!data) return null;
   const info = FAMILY_INFO[data.spec.family];
   const broken = data.spec.family === "monty_hall" ? state === "random" : Number(state) > 0;
+  const srcs = data.spec.assumptionSources ?? [];
+  const vid = data.source.videoId;
   return (
     <div className="cl-assume">
-      <span className="cl-eyebrow">Model assumptions</span>
+      <span className="cl-eyebrow">Assumptions</span>
       <ol>
         {info.assumptions.map((a) => {
-          const off = a.variable && broken;
+          const off = Boolean(a.variable && broken);
+          const src = srcs.find((x) => x.id === a.id);
+          const at = src?.startMs !== undefined ? Math.floor(src.startMs / 1000) : undefined;
           return (
             <li key={a.id} className={(a.variable ? "is-variable" : "") + (off ? " is-off" : "")}>
               <span className="cl-assume-text">{a.text}</span>
-              {a.variable ? (
-                <span className={"cl-pill " + (off ? "is-warn" : "is-ok")}>{off ? "changed by you" : "holds · you can change this"}</span>
-              ) : null}
+              <span className="cl-assume-prov">
+                {off ? (
+                  <span className="cl-tagline is-user">Changed by you</span>
+                ) : src?.origin === "source" ? (
+                  <span className="cl-tagline is-source">
+                    Stated in the video
+                    {at !== undefined ? (
+                      <>
+                        {" at "}
+                        <a href={`https://www.youtube.com/watch?v=${vid}&t=${at}s`} target="_blank" rel="noopener noreferrer">
+                          {fmtTime(src.startMs!)}
+                        </a>
+                      </>
+                    ) : null}
+                  </span>
+                ) : (
+                  <span className="cl-tagline is-default">Standard model assumption · not stated in the video</span>
+                )}
+                {a.variable && !off ? <span className="cl-tagline is-hint">you can change this</span> : null}
+              </span>
+              {!off && src?.origin === "source" && src.quote ? <q className="cl-assume-quote">{src.quote.replace(/[.,;:!?…]+$/, "")}</q> : null}
             </li>
           );
         })}

@@ -1,0 +1,34 @@
+]]>openui:content?thesys=true&libraryVersion=counterlab
+```openui-lang
+root = Lab("Monty Hall: Long-Run Convergence", "Test how simulated switching and staying win rates settle over many games, and see what changes if the host guesses.", [question, mainCols, resultsPanel, casePanel, explainerPanel, groundingCols, limits])
+$protocol = "knowing"
+$trials = 1000
+$seed = 42
+question = Question("How does the switching win rate behave over many simulated games compared to staying, and what if the host guesses?")
+mainCols = Columns([controlsPanel, convergencePanel], "wide-right")
+controlsPanel = Panel("Controls", [trialsSlider, seedControl, protocolChoice, presetBtn, resetBtn], "controls")
+trialsSlider = Slider("Simulated games", 1, 100000, 1, "games", $trials, "log")
+seedControl = SeedControl($seed)
+protocolChoice = ChoiceGroup("Host protocol (stated in video)", [choiceKnowing, choiceRandom], $protocol)
+choiceKnowing = Choice("knowing", "Host knows", "Always opens an unpicked goat door")
+choiceRandom = Choice("random", "Host guesses", "Opens an unpicked door at random")
+presetBtn = ActionButton("Run many games", @Set($trials, 50000), "primary")
+resetBtn = ActionButton("Reset", @Reset($protocol, $trials, $seed), "ghost")
+convergencePanel = Panel("Running Win Rates", [convergence], "result")
+convergence = Convergence($protocol, $trials, $seed)
+resultsPanel = Panel("Simulated vs Exact Results", [montyResults], "result")
+montyResults = MontyResults($protocol, $trials, $seed)
+casePanel = Panel("Exact Reference: Six Equally Likely Cases", [caseGrid], "plain")
+caseGrid = CaseGrid($protocol)
+explainerPanel = Panel("Why This Happens", [explainer], "plain")
+explainer = MontyExplainer($protocol, $trials, $seed)
+groundingCols = Columns([groundingPanel, viewerPanel], "even")
+groundingPanel = Panel("Grounding", [sourceCard, claimCard, assumptions], "plain")
+sourceCard = SourceCard()
+claimCard = ClaimCard()
+assumptions = Assumptions($protocol)
+viewerPanel = Panel("Viewer Questions", [viewerQuestions], "plain")
+viewerQuestions = ViewerQuestions()
+limits = Limits()
+```
+]]>openui:end

@@ -9,27 +9,37 @@
 - **Demo video:** _add YouTube/Loom link (viewable without sign-in)_
 
 ## What it does (validated)
-CounterLab turns a public educational YouTube video into an experiment. Monid retrieves the video's metadata, timed captions and top comments. A model names the testable claim, which CounterLab checks against the captions (verbatim quote and timestamp, or no quote at all). OpenUI then generates a workspace for that claim in OpenUI Lang: controls bound to `$variables`, plus visuals that recompute through deterministic, unit-tested kernels. Moving a control never calls the model.
+CounterLab turns a public educational YouTube video into an experiment. Monid retrieves the video's metadata, timed captions and top comments. A model names the testable claim. CounterLab then ties the claim and **each model assumption** to verbatim caption excerpts with timestamps, or marks the assumption "not stated in the video". OpenUI generates a lab for that claim in OpenUI Lang: controls bound to `$variables`, and visuals that recompute through deterministic, unit-tested kernels. Moving a control never calls the model.
 
-Two labs are supported and tested: **Monty Hall host protocols** (1/3 vs 2/3 becomes 1/2 vs 1/2 conditional on a goat reveal, with excluded games counted) and **ideal projectile range** (the 45° optimum falls to arctan(v/√(v²+2gh)) from a height). Other sources get an explicit "not supported".
+The flagship lab is **Monty Hall**. Its six-case view shows all six equally likely cases. Flipping the host from "knows" to "guesses" voids exactly the two cases that were switch wins, so 4 of 6 becomes 2 of 4 (2/3 → 1/2), next to a seeded simulation with excluded games counted. The second lab is **ideal projectile range**: the 45° optimum falls to arctan(v/√(v²+2gh)) from a height, plotted at true scale. Other sources get an explicit "not supported".
 
 ## Tech stack
-Next.js 16 (App Router), React 19, TypeScript, Zod 4, `@openuidev/react-lang` + `@openuidev/lang-core` 1.3.0, OpenUI Gateway (free model `google/gemini-4-hydrogen-free`) via the AI SDK, Monid `sft` free YouTube tools, Vitest, Playwright for manual e2e checks.
+Next.js 16 (App Router), React 19, TypeScript, Zod 4, `@openuidev/react-lang` + `@openuidev/lang-core` 1.3.0, OpenUI Gateway (free model `google/gemini-4-hydrogen-free`) via the AI SDK, Monid `sft` free YouTube tools, Vitest, Playwright + axe-core.
 
 ## Sponsor evidence
-- **OpenUI:** custom component library (`src/lab/library.tsx`), spec from `openui generate`, Cloud system prompt, streamed OpenUI Lang rendered by `<Renderer>`. The program is visible in-app under "View the generated OpenUI Lang".
-- **Monid:** `POST /v1/run` with `sft /free/youtube/video | transcript | comments`. The in-app retrieval log shows each call with live/cached status, HTTP status and time.
+- **Monid** (all verified on 2026-12-20):
+  - `POST /v1/run` with `sft /free/youtube/video | transcript | comments`, input `{ body: { video } }` (checked with `/v1/inspect`), `maxCost: 0`.
+  - The transcript does more than supply a quote. It decides which model assumptions are "stated in the video" (clickable timestamps; 4 of 4 for the Numberphile sample, 2 of 4 for Flipping Physics), and the generator frames the lab around that.
+  - Comments become linked viewer questions.
+  - The in-app **Evidence trail** shows per call: endpoint, HTTP status, live or cached, round trip and Monid run time, `runId`, `completedAt`, cost 0 USD, price and cap.
+  - Run ids are checkable with `scripts/monid-verify.mjs` (`GET /v1/runs/{id}`). Example run ids from a live production-build test: `01MA9BT7KB0NTQ8ZTWPXB4DZX4` (video), `01MA9BT7M45VTGP608K7H41YWB` (transcript), `01MA9BT7QQMGP9D7NFXCYCYCHF` (comments).
+- **OpenUI:**
+  - A 24-component library (`src/lab/library.tsx`), a spec from `openui generate`, the Cloud system prompt, and streamed OpenUI Lang rendered by `<Renderer>`. The program is visible in-app under Evidence trail → Generated OpenUI Lang.
+  - Three different claims about the same video produced three materially different labs (`docs/compositions/`).
+  - Reactive controls update every bound component with zero network requests (asserted by `scripts/e2e.cjs`).
 
 ## ~60 s demo script
-1. **0–6 s.** "A chat can explain why switching doors works. CounterLab lets you test when it stops working."
-2. **6–16 s.** Click the *Monty Hall · Numberphile* sample. Show the three stages, then open the **Monid** retrieval log (3 of 3 live calls) and the claim card with its caption excerpt and timestamp link.
-3. **16–29 s.** The generated workspace: exact 1/3 vs 2/3 next to the seeded simulation (339/1,000 vs 661/1,000). Step a game on the door stage.
-4. **29–42 s.** Click **Random host**: the table becomes 1/2 vs 1/2 with 695 counted and 305 excluded. Point at "no new model call". Strike-through on the changed assumption.
-5. **42–52 s.** Click the *Projectile range* sample, drag launch height to 30 m, and watch the best angle move from 45° to 32.5°. The layout is visibly different.
-6. **52–60 s.** "Don't just ask whether a claim is right. Change the assumptions and see what happens." Show the live URL and repo URL.
+1. **0–5 s.** "A chat can tell you to switch doors. CounterLab lets you see exactly when that advice stops working."
+2. **5–15 s.** Click *Monty Hall · Numberphile*. The stage tracker fills in with timings, and the verified claim and assumptions appear while OpenUI composes, each with "Stated in the video at 1:08" and its quote.
+3. **15–32 s.** The lab leads with the six cases: **4 of 6** are switch wins. Click **Host guesses**: the two outlined cases void and the headline becomes **2 of 4**, while the simulation table moves to 360/695 vs 335/695 with 305 excluded. Click a voided case to read why. Flip back: the change is reversible.
+4. **32–42 s.** Open the **Evidence trail**: three Monid calls with run ids, timestamps and cost 0 USD, then the generated OpenUI Lang.
+5. **42–52 s.** *Projectile range*: raise the launch height to 30 m. The headline best angle moves from 45° to 32.5° and the true-scale plot redraws.
+6. **52–60 s.** "Don't just ask whether a claim is right. Change the assumption and watch it break." Show the URL.
+
+Tip: run each sample once before recording so the Monid results are cached (labelled "cached" in the trail) and the recording isn't waiting on providers.
 
 ## Known limitations
-See README → Limitations. Nebius was not used.
+See README → Limitations. Nebius was not used: no credentials were available, and adding it would not have improved this product.
 
 ## Checklist
 - [x] Repo builds from a fresh install (`npm ci && npm run verify`)
@@ -38,6 +48,9 @@ See README → Limitations. Nebius was not used.
 - [x] Real model output in OpenUI Lang, rendered by the official Renderer; reactive controls drive deterministic computations
 - [x] Monty Hall exact and sampled results verified (unit tests + browser)
 - [x] Second lab (projectile) with a different generated layout
+- [x] Six-case Monty Hall view: 4 of 6 → 2 of 4, reversible, keyboard-operable
+- [x] Per-assumption source evidence and full Monid provenance (run ids verified via `GET /v1/runs/{id}`)
+- [x] e2e: 21/21 checks on the production build and on the live URL, including axe WCAG 2 A/AA and iPhone 13
 - [x] Unsupported URL, unsupported claim, invalid input, reset, reload and mobile checked
 - [ ] Record the ~1 min demo and upload it (YouTube unlisted or Loom, viewable)
 - [x] Deployed to https://counterlab-psi.vercel.app and tested both labs there in a clean session

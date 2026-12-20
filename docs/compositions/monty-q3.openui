@@ -1,0 +1,43 @@
+]]>openui:content?thesys=true&libraryVersion=counterlab
+```openui-lang
+root = Lab("Can staying win a single game?", "Step through individual games and compare the six equally likely cases.", [question, stageRow, controlsAndResults, explainerPanel, grounding, viewerPanel, limits])
+$protocol = "knowing"
+$trials = 1000
+$seed = 42
+
+question = Question("If the host knows where the car is, does switching win every single game or can staying still win?")
+
+stageRow = Columns([stagePanel, casesPanel], "even")
+stagePanel = Panel("Single-game stage", [doorStage, stageNote])
+doorStage = DoorStage($protocol, $trials, $seed)
+stageNote = Note("Step through a game from first pick to reveal, then try another seed to see staying win.")
+casesPanel = Panel("All six cases", [caseGrid])
+caseGrid = CaseGrid($protocol)
+
+controlsAndResults = Columns([controlsPanel, resultsPanel], "wide-right")
+controlsPanel = Panel("Controls", [protocolChoice, trialsSlider, seedControl, presetBtn, resetBtn], "controls")
+protocolChoice = ChoiceGroup("Host protocol", [knowingChoice, randomChoice], $protocol)
+knowingChoice = Choice("knowing", "Host knows", "Always opens an unpicked goat door")
+randomChoice = Choice("random", "Host guesses", "Opens an unpicked door at random")
+trialsSlider = Slider("Simulated games", 1, 100000, 1, "games", $trials, "log")
+seedControl = SeedControl($seed)
+presetBtn = ActionButton("Try guessing host", @Set($protocol, "random"), "primary")
+resetBtn = ActionButton("Reset", @Reset($protocol, $trials, $seed), "ghost")
+
+resultsPanel = Panel("Results", [montyResults], "result")
+montyResults = MontyResults($protocol, $trials, $seed)
+
+explainerPanel = Panel("Why this happens", [montyExplainer])
+montyExplainer = MontyExplainer($protocol, $trials, $seed)
+
+grounding = Panel("Grounding", [sourceCard, claimCard, assumptions])
+sourceCard = SourceCard()
+claimCard = ClaimCard()
+assumptions = Assumptions($protocol)
+
+viewerPanel = Panel("Viewer questions", [viewerQuestions])
+viewerQuestions = ViewerQuestions()
+
+limits = Limits()
+```
+]]>openui:end

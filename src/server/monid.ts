@@ -61,12 +61,37 @@ export interface MonidResult<E extends Endpoint> {
 interface Entry {
   savedAt: number;
   retrievedAt: string;
+  createdAt?: string;
   runId?: string;
+  cost?: { value: number; currency: string };
+  price?: { value: number; currency: string };
+  outputSizeBytes?: number;
   output: unknown;
 }
 
 const memory = new Map<string, Entry>();
 const inflight = new Map<string, Promise<MonidResult<Endpoint>>>();
+
+/** Every sft call is free; refuse to spend anything even if that ever changes. */
+export const MAX_COST_USD = 0;
+
+/**
+ * Per-instance daily ceiling on live (uncached) Monid calls, well under the workspace's
+ * free tier (200/day shared by the YouTube tools), so a public demo can't exhaust it.
+ */
+const DAILY_LIVE_LIMIT = Number(process.env.MONID_DAILY_LIVE_LIMIT) > 0 ? Number(process.env.MONID_DAILY_LIVE_LIMIT) : 120;
+let budgetDay = "";
+let budgetUsed = 0;
+function takeBudget(): boolean {
+  const day = new Date().toISOString().slice(0, 10);
+  if (day !== budgetDay) {
+    budgetDay = day;
+    budgetUsed = 0;
+  }
+  if (budgetUsed >= DAILY_LIVE_LIMIT) return false;
+  budgetUsed++;
+  return true;
+}
 
 export class MonidError extends Error {
   constructor(message: string, readonly retryable: boolean) {
@@ -110,17 +135,56 @@ export function monidConfigured() {
   return Boolean(process.env.MONID_API_KEY);
 }
 
+const money = z.object({ value: z.number(), currency: z.string() });
+const runBody = z
+  .object({
+    status: z.string().optional(),
+    runId: z.string().optional(),
+    output: z.unknown().optional(),
+    createdAt: z.string().optional(),
+    completedAt: z.string().optional(),
+    outputSizeBytes: z.number().optional(),
+    cost: money.optional().catch(undefined),
+    price: z.object({ amount: money.optional() }).optional().catch(undefined),
+    providerResponse: z.object({ httpStatus: z.number().optional() }).optional().catch(undefined),
+    errorCode: z.string().optional(),
+    message: z.string().optional(),
+  })
+  .passthrough();
+
+function runMs(createdAt?: string, completedAt?: string) {
+  if (!createdAt || !completedAt) return undefined;
+  const d = Date.parse(completedAt) - Date.parse(createdAt);
+  return Number.isFinite(d) && d >= 0 ? d : undefined;
+}
+
 /** Run one sft YouTube endpoint. Never logs or returns auth headers. */
 export async function runYouTube<E extends Endpoint>(endpoint: E, videoId: string): Promise<MonidResult<E>> {
   const key = keyFor(endpoint, videoId);
-  const tool = `${PROVIDER} /free/youtube/${endpoint}`;
+  const path = `/free/youtube/${endpoint}`;
+  const base = { tool: `${PROVIDER} ${path}`, provider: PROVIDER, endpoint: path, maxCost: MAX_COST_USD };
   const cached = await readCache(key);
   if (cached) {
     const parsed = schemas[endpoint].safeParse(cached.output);
     if (parsed.success) {
       return {
         data: parsed.data as Output<E>,
-        trace: { tool, status: "ok", httpStatus: 200, mode: "cached", retrievedAt: cached.retrievedAt, runId: cached.runId },
+        trace: {
+          ...base,
+          status: "ok",
+          httpStatus: 200,
+          mode: "cached",
+          retrievedAt: cached.retrievedAt,
+          createdAt: cached.createdAt,
+          runMs: runMs(cached.createdAt, cached.retrievedAt),
+          latencyMs: 0,
+          runId: cached.runId,
+          cost: cached.cost,
+          price: cached.price,
+          outputSizeBytes: cached.outputSizeBytes,
+          servedAt: new Date().toISOString(),
+          note: "Served from this server's cache of an earlier live Monid run; no new Monid call was made.",
+        },
       };
     }
   }
@@ -128,43 +192,62 @@ export async function runYouTube<E extends Endpoint>(endpoint: E, videoId: strin
   if (existing) return existing as Promise<MonidResult<E>>;
   const p = (async (): Promise<MonidResult<E>> => {
     const mode: RetrievalMode = "live";
+    if (!takeBudget()) {
+      return { data: null, trace: { ...base, status: "error", httpStatus: 429, mode, note: "CounterLab's daily Monid budget for this server is used up. Try a sample video (cached) or come back tomorrow." } };
+    }
+    const t0 = Date.now();
     let response: Response;
     try {
       response = await fetch("https://api.monid.ai/v1/run", {
         method: "POST",
         headers: { Authorization: `Bearer ${process.env.MONID_API_KEY}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ provider: PROVIDER, endpoint: `/free/youtube/${endpoint}`, input: { body: { video: videoId } } }),
+        body: JSON.stringify({ provider: PROVIDER, endpoint: path, input: { body: { video: videoId } }, maxCost: MAX_COST_USD }),
         signal: AbortSignal.timeout(TIMEOUT_MS),
         cache: "no-store",
       });
     } catch {
-      return { data: null, trace: { tool, status: "error", mode, note: "Monid did not respond in time." } };
+      return { data: null, trace: { ...base, status: "error", mode, latencyMs: Date.now() - t0, note: "Monid did not respond in time." } };
     }
-    const body = (await response.json().catch(() => null)) as {
-      status?: string;
-      runId?: string;
-      output?: unknown;
-      completedAt?: string;
-      providerResponse?: { httpStatus?: number };
-      message?: string;
-      errorCode?: string;
-    } | null;
+    const latencyMs = Date.now() - t0;
+    const parsedBody = runBody.safeParse(await response.json().catch(() => null));
+    const body = parsedBody.success ? parsedBody.data : null;
     const providerStatus = body?.providerResponse?.httpStatus;
     const httpStatus = providerStatus ?? response.status;
+    const meta = {
+      ...base,
+      mode,
+      latencyMs,
+      runId: body?.runId,
+      createdAt: body?.createdAt,
+      retrievedAt: body?.completedAt,
+      runMs: runMs(body?.createdAt, body?.completedAt),
+      cost: body?.cost,
+      price: body?.price?.amount,
+      outputSizeBytes: body?.outputSizeBytes,
+    };
     if (response.status === 401 || response.status === 403)
-      return { data: null, trace: { tool, status: "error", httpStatus: response.status, mode, note: "Monid rejected the API key." } };
+      return { data: null, trace: { ...meta, status: "error", httpStatus: response.status, note: "Monid rejected the API key." } };
     if (response.status === 429 || providerStatus === 429)
-      return { data: null, trace: { tool, status: "error", httpStatus: 429, mode, note: "Monid's free daily limit was reached." } };
-    if (providerStatus === 404)
-      return { data: null, trace: { tool, status: "unavailable", httpStatus: 404, mode, runId: body?.runId, retrievedAt: body?.completedAt, note: "Not available for this video." } };
-    if (response.status === 402 || body?.status === "BLOCKED")
-      return { data: null, trace: { tool, status: "error", httpStatus: response.status, mode, note: "Monid blocked the call (credits or budget)." } };
+      return { data: null, trace: { ...meta, status: "error", httpStatus: 429, note: "Monid's free-tier limit was reached." } };
+    if (providerStatus === 404 || response.status === 404)
+      return { data: null, trace: { ...meta, status: "unavailable", httpStatus: 404, note: "Not available for this video." } };
+    if (response.status === 402 || body?.status === "BLOCKED" || body?.errorCode === "MAX_COST_EXCEEDED")
+      return { data: null, trace: { ...meta, status: "error", httpStatus: response.status, note: "Monid blocked the call: it would have cost money, and CounterLab caps spend at $0." } };
     const parsed = schemas[endpoint].safeParse(body?.output);
     if (!response.ok || body?.status !== "COMPLETED" || (providerStatus ?? 200) >= 400 || !parsed.success)
-      return { data: null, trace: { tool, status: "error", httpStatus, mode, runId: body?.runId, note: "Monid returned no usable data." } };
+      return { data: null, trace: { ...meta, status: "error", httpStatus, note: "Monid returned no usable data." } };
     const retrievedAt = body.completedAt ?? new Date().toISOString();
-    await writeCache(key, { savedAt: Date.now(), retrievedAt, runId: body.runId, output: parsed.data });
-    return { data: parsed.data as Output<E>, trace: { tool, status: "ok", httpStatus: 200, mode, retrievedAt, runId: body.runId } };
+    await writeCache(key, {
+      savedAt: Date.now(),
+      retrievedAt,
+      createdAt: body.createdAt,
+      runId: body.runId,
+      cost: body.cost,
+      price: body.price?.amount,
+      outputSizeBytes: body.outputSizeBytes,
+      output: parsed.data,
+    });
+    return { data: parsed.data as Output<E>, trace: { ...meta, status: "ok", httpStatus: 200, retrievedAt } };
   })();
   inflight.set(key, p as Promise<MonidResult<Endpoint>>);
   try {

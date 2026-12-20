@@ -10,7 +10,7 @@ Built for the [Burn the Chat](https://www.burnthechat.com/) buildathon (Applicat
 
 | Supported lab | Claim | Assumption you change | What you see |
 | --- | --- | --- | --- |
-| Monty Hall host protocol | Switching wins 2/3, staying 1/3 | The host knows where the car is → the host opens an unpicked door at random | 1/3 vs 2/3 becomes 1/2 vs 1/2 among goat-revealed games, with the excluded car-revealed games counted separately |
+| Monty Hall host protocol | Switching wins 2/3, staying 1/3 | The host knows where the car is → the host opens an unpicked door at random | The six equally likely cases: the guessing host voids the two cases that were switch wins, so **4 of 6** becomes **2 of 4** (2/3 → 1/2). The seeded simulation agrees, with excluded games counted |
 | Ideal projectile range | 45° maximises range | Equal launch and landing height → launch from height *h* | The best angle drops below 45° to arctan(v / √(v² + 2gh)) |
 
 Any other source gets an honest "not supported" message. CounterLab doesn't try to model every topic.
@@ -18,39 +18,50 @@ Any other source gets an honest "not supported" message. CounterLab doesn't try 
 ## How it works
 
 ```
-YouTube URL ─▶ strict URL check ─▶ Monid (sft /free/youtube/video, /transcript, /comments)
-                                         │  live / cached, provenance recorded
-                                         ▼
-                 claim extraction (model via OpenUI Gateway, JSON, schema-validated)
-                   • family must be monty_hall | projectile | unsupported
-                   • family terms must appear in the source (deterministic guard)
-                   • quoted excerpt must appear verbatim in the captions, else dropped
-                   • viewer questions must point at real retrieved comments
-                                         ▼
-                 UI generation (OpenUI Gateway, streamed OpenUI Lang)
-                   • CounterLab component library → system prompt (cloud: true)
-                   • program validated: Lab root, core result, every $variable declared
-                   • up to 2 live attempts, then a clearly labelled stored layout
-                                         ▼
-                 <Renderer> in the browser
-                   • controls are two-way bound to $protocol/$trials/$seed or $angle/$speed/$height
-                   • visual components recompute from pure kernels (src/kernels)
+YouTube URL ─▶ strict URL check, same-origin + rate limit
+             ─▶ Monid POST /v1/run (sft /free/youtube/video, /transcript, /comments), maxCost 0
+                  provenance kept per call: runId, createdAt, completedAt, cost, price, HTTP, live/cached
+             ─▶ claim analysis (model via OpenUI Gateway, JSON, schema-validated, reasoning_effort low)
+                  • family must be monty_hall | projectile | unsupported; family terms must appear in the source
+                  • claim quote must appear verbatim in Monid's captions (else dropped)
+                  • each model assumption is matched to a verbatim caption excerpt + timestamp, or marked
+                    "standard model assumption, not stated in the video"
+                  • focus: what the claim is about (e.g. host knowledge / long run / single game)
+             ─▶ UI generation (OpenUI Gateway, streamed OpenUI Lang)
+                  • brief = family, claim, question, focus, $variables, which assumptions the video states
+                  • program validated (Lab root, core results, every $variable declared, one family)
+                  • 2 live attempts, then a clearly labelled stored layout
+             ─▶ <Renderer> in the browser; controls bound to $variables; kernels recompute every number
 ```
 
-### Where OpenUI does real work
-- `src/lab/library.tsx` defines the CounterLab component library with `defineComponent`/`createLibrary` from `@openuidev/react-lang`. Controls use `reactive()` + `useStateField` so the model can bind them to `$variables`.
-- `npm run generate` runs `openui generate` to produce `src/generated/spec.json`, which the server passes to `generateSystemPrompt({ cloud: true, library, promptOptions })`.
-- `src/server/compose.ts` streams the model's **OpenUI Lang** program from OpenUI Gateway (`https://api.thesys.dev/v1`). Gateway's Autofix repairs malformed output while it streams.
-- `src/components/bench.tsx` renders the streamed program with the official `<Renderer>`. The model decides the layout, grouping, labels, presets and which visuals to include for the claim. Open **View the generated OpenUI Lang** under any lab to see the exact program.
-- Moving a control changes OpenUI reactive state only. The network panel shows no request after the build finishes, and the e2e check below asserts this.
-
 ### Where Monid does real work
-- `src/server/monid.ts` calls `POST https://api.monid.ai/v1/run` with the free **Simple Free Tools** endpoints, using the input shape confirmed via `POST /v1/inspect`:
-  - `sft /free/youtube/video` for title, channel, duration and thumbnail
-  - `sft /free/youtube/transcript` for timed caption segments (used to verify quotes and timestamp links)
-  - `sft /free/youtube/comments` for up to 20 top comments (paraphrased into "what viewers asked", linked to the originals)
-- Responses are schema-validated with Zod, deduplicated while in flight and cached for 6 hours (memory plus `.next/cache`). The UI shows each call's result, HTTP status, retrieval time, and whether it was a **live call** or a **cached result**. A missing transcript or missing comments is shown as unavailable and never invented.
-- The free tier lists 0 USD per call with shared daily limits (checked with `/v1/inspect` on 2026-12-20: 50/hour, 200/day across sft social tools per workspace). Check https://docs.monid.ai/guide/pricing.html for current terms.
+- `src/server/monid.ts` calls `POST https://api.monid.ai/v1/run` for three free **Simple Free Tools** endpoints, with the input shape `{ body: { video } }` re-checked against `POST /v1/inspect` on 2026-12-20, and `maxCost: 0` so a call can never be billed.
+  - `/free/youtube/video`: title, channel, duration, thumbnail.
+  - `/free/youtube/transcript`: timed caption segments. Used to verify the claim quote, to find **which model assumptions the video itself states** (with clickable timestamps), and to tell the generator which assumption is source-stated. The generator uses that to frame the lab ("the video states the host knows…").
+  - `/free/youtube/comments`: up to 20 top comments, paraphrased into "what viewers asked" and linked to the originals.
+- Each lab has an **Evidence trail** listing every call: endpoint, result and HTTP status, live or cached, CounterLab's round trip and Monid's own run time, `runId`, Monid's `completedAt`, actual `cost`, listed `price`, and the `maxCost` cap. A cached row is labelled as cached and repeats the original run's id and time; it is never shown as a new call.
+- Anyone with the workspace key can confirm the run ids: `MONID_API_KEY=… node scripts/monid-verify.mjs <runId…>` (uses `GET /v1/runs/{id}`).
+- Cost controls: free endpoints, `maxCost: 0`, 6-hour cache (memory + `.next/cache`), in-flight dedupe, and a per-instance daily ceiling on live calls (`MONID_DAILY_LIVE_LIMIT`, default 120) below the free tier.
+
+### Where OpenUI does real work
+- `src/lab/library.tsx` defines 24 components with `defineComponent`/`createLibrary`. Controls use `reactive()` + `useStateField`, so the model binds them to `$variables`. `CaseGrid` reads and writes `$protocol` itself, so flipping the host there also updates every other bound component.
+- `npm run generate` runs `openui generate` to produce `src/generated/spec.json`, passed to `generateSystemPrompt({ cloud: true, library, promptOptions })`.
+- `src/server/compose.ts` streams the program from OpenUI Gateway (`https://api.thesys.dev/v1`), whose Autofix repairs malformed output while it streams.
+- The model chooses layout, grouping, labels, presets and which instruments to include. Different claims about the same video produce materially different labs. The three programs in [`docs/compositions/`](docs/compositions/) were generated live for one Numberphile video:
+  - "If the host opens a door at random, switching no longer helps." Leads with the six cases; no convergence chart or door walkthrough.
+  - "Over many games, the switching win rate settles near two thirds." Leads with the convergence chart and the games slider.
+  - "In any single game, switching beats staying." Puts the door walkthrough and the six cases side by side; no convergence chart.
+- Moving a control changes OpenUI reactive state only. The e2e suite asserts zero network requests after the build.
+
+### Latency
+Measured on the production build (free model):
+
+| | Before | Now |
+| --- | --- | --- |
+| Monty Hall sample, Monid cached | 29.1 s | 12.3 s |
+| Projectile sample, 3 live Monid calls | ~32 s | 16.4 s (Monid 6.7, analysis 4.5, composition 5.1) |
+
+The win came from reasoning tokens: on the free model they were about 95% of output tokens. Both model calls now send `reasoning_effort: "low"` (overridable with `ANALYSIS_REASONING_EFFORT` / `COMPOSE_REASONING_EFFORT`), with no loss in the checks above. Repeat analyses of the same video and claim are reused for 6 hours, labelled "cached" with their original time; the OpenUI composition is always generated live. While OpenUI composes, the verified claim and assumptions are already on screen. The stage tracker shows each stage's measured time.
 
 ## Scientific models (exactly what is computed)
 
@@ -58,12 +69,15 @@ YouTube URL ─▶ strict URL check ─▶ Monid (sft /free/youtube/video, /tran
 - Car placed uniformly behind one of 3 doors, and the contestant picks uniformly.
 - *Knowing host*: always opens an unpicked goat door (choosing uniformly when two qualify) and always offers the switch. Exact: stay 1/3, switch 2/3.
 - *Random host*: opens one of the two unpicked doors uniformly without knowing where the car is. P(goat shown) = 2/3, P(car shown) = 1/3. **Conditional on a goat being shown**, stay and switch each win 1/2. Car-revealed games are excluded from the denominator and their count is displayed.
+- *Six-case view* (`montyCases`): fix the first pick at A by symmetry. The 6 equally likely cases are (car door) × (the fair coin the host would use between B and C). In the two cases where the coin names the car door, a knowing host opens the other door (switch wins) while a guessing host reveals the car (void). Knowing: stay 2, switch 4 of 6. Guessing: stay 2, switch 2 of 4. Tests check this against the full 18-branch enumeration and a 100,000-game simulation.
 - Exact values come from enumerating every branch with integer weights. Sampled values come from a seeded Mulberry32 PRNG: the same seed gives the same counts, and trials are clamped to 1–100,000.
 
 **Projectile** (`src/kernels/projectile.ts`)
 - No drag, point mass, g = 9.81 m/s², flat landing plane, h ≥ 0, v in [1, 100] m/s, θ in [0°, 90°].
 - Flight time t = (v sinθ + √((v sinθ)² + 2gh)) / g. Range R = v cosθ · t. The path is plotted only until impact.
 - Optimal angle θ* = arctan(v / √(v² + 2gh)), which is 45° when h = 0.
+- All compared paths (yours, the best angle, 45°) use the same speed, height, landing plane and axes. The flight plot uses true scale (1 m = 1 m on both axes) when the shape allows; otherwise it says how much the height is stretched.
+- Independently verified in `test/refinement.test.ts`: range and flight time match a numerical time-stepping integration to within 1 mm and 0.1 ms on a grid of inputs, and θ* matches a brute-force 0.001° sweep. Textbook values: 40.77 m at 45° and 20 m/s; θ* = 32.46° at h = 30 m.
 
 Neither lab is a truth verdict. Each tests the stated model, not the video or its creator, and each lab says so in a "What this does not establish" section.
 
@@ -90,22 +104,32 @@ Both keys are server-only: they are read only in `src/server/*` and never use a 
 | Command | What it does |
 | --- | --- |
 | `npm run dev` | Regenerates the library spec, then starts Next.js |
-| `npm test` | Offline unit tests (kernels, URL validation, quote verification, program validation). No credentials needed |
+| `npm test` | Offline unit tests (kernels, six-case view, independent projectile references, URL validation, quote and assumption evidence, origin check, program validation). No credentials needed |
+| `node scripts/e2e.cjs <baseUrl>` | Browser end-to-end checks (both labs, six-case flip, keyboard, zero requests after load, axe WCAG 2 A/AA, iPhone 13 layout). Makes real calls through the app |
+| `MONID_API_KEY=… node scripts/monid-verify.mjs <runId…>` | Look up Monid runs shown in the Evidence trail |
 | `npm run typecheck` / `npm run lint` | TypeScript and ESLint |
 | `npm run build` | Regenerates the spec, then builds for production |
 | `npm run verify` | All of the above |
 | `node --experimental-strip-types scripts/gateway-smoke.mjs <model> cloud <monty_hall\|projectile>` | Credentialed smoke test: one Gateway generation, parsed and validated |
 
+## Security and abuse controls
+- Keys are read only in `src/server/*` (`server-only`), never `NEXT_PUBLIC_`; Monid errors never echo headers.
+- `/api/build` accepts only same-origin JSON POSTs (cross-origin 403, wrong content type 415), bodies up to 4 KB (413), a strict YouTube URL allowlist (400), and 12 builds per 10 minutes per IP (429).
+- Monid spend is capped at 0 USD per call, plus a daily live-call ceiling per instance.
+- Security headers: a CSP that allows images only from `i.ytimg.com` and no third-party scripts, plus `frame-ancestors 'none'`, `nosniff`, a referrer policy and a permissions policy.
+- Source text is treated as data: the claim analysis prompt says so, captions never enter the UI prompt (only a statedInSource boolean per assumption), and every quote shown is checked verbatim against Monid's transcript.
+
 ## Limitations
 - Only two experiment families. Anything else is refused rather than faked.
-- Claim extraction uses a free model. It is constrained and checked (schema, family guard, verbatim-quote check), but its paraphrase of the claim can still be imperfect. User-typed claims are labelled as such.
-- Monid's free tier has a daily limit per workspace. After it is reached, uncached videos fail with a clear message.
-- The rate limiter and caches are in-memory (per server instance).
-- If live UI generation fails twice, a stored program for that lab (previously generated by the model through Gateway) is shown and **labelled** "Stored layout · live generation unavailable". The numbers still come from the same kernels.
+- Claim extraction uses a free model. It is constrained and checked (schema, family guard, verbatim quotes), but its paraphrase of the claim can be imperfect. User-typed claims are labelled as such.
+- Assumption evidence comes from verbatim caption matches. A video can state an assumption in words the matcher misses, in which case it is shown as "not stated in the video". It is never the other way round: an excerpt is shown only if it appears in the captions.
+- Monid's free tier has a daily limit per workspace. When it is reached, uncached videos fail with a clear message.
+- The rate limiter, caches and live-call ceiling are in memory, per server instance; on serverless they reset when instances recycle.
+- If live UI generation fails twice, a stored program for that lab (previously generated by the model through Gateway) is shown and labelled. The numbers still come from the same kernels.
+- Nebius was not used: no credentials were available, and adding it would not have improved this product.
 
 ## Credits
 - Scaffolded with `npx @openuidev/cli create --backend-framework vercel-ai-sdk` and the OpenUI skill (`npx skills add thesysdev/skills`). The chat shell was replaced with a single-purpose experiment bench.
 - Source sample videos: *Monty Hall Problem* by Numberphile, *Understanding the Range Equation of Projectile Motion* by Flipping Physics. CounterLab links to the originals and does not republish transcripts.
-- Nebius: not used in this build.
 
 MIT License.

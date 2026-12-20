@@ -1,0 +1,31 @@
+]]>openui:content?thesys=true&libraryVersion=counterlab
+```openui-lang
+root = Lab("Does host knowledge matter?", "Test whether switching still helps when the host opens an unchosen door at random.", [question, mainCols, resultsPanel, groundingCols, limits])
+$protocol = "knowing"
+$trials = 1000
+$seed = 42
+question = Question("Does switching still improve your chances if the host opens an unchosen door at random instead of knowing where the car is?")
+mainCols = Columns([casePanel, controlsPanel], "wide-left")
+casePanel = Panel("Six equally likely cases", [caseGrid, explainer])
+caseGrid = CaseGrid($protocol)
+explainer = MontyExplainer($protocol, $trials, $seed)
+controlsPanel = Panel("Controls", [protocolChoice, trialsSlider, seedCtrl, presetBtn, resetBtn], "controls")
+protocolChoice = ChoiceGroup("Host protocol", [knowingChoice, randomChoice], $protocol)
+knowingChoice = Choice("knowing", "Host knows", "Always opens an unpicked goat door")
+randomChoice = Choice("random", "Host guesses", "Opens an unpicked door at random")
+trialsSlider = Slider("Simulated games", 1, 100000, 1, "games", $trials, "log")
+seedCtrl = SeedControl($seed)
+presetBtn = ActionButton("Try guessing host", @Set($protocol, "random"), "primary")
+resetBtn = ActionButton("Reset", @Reset($protocol, $trials, $seed), "ghost")
+resultsPanel = Panel("Simulation results", [results], "result")
+results = MontyResults($protocol, $trials, $seed)
+groundingCols = Columns([groundingPanel, assumptionsPanel], "even")
+groundingPanel = Panel("Grounding", [sourceCard, claimCard, viewerQuestions])
+sourceCard = SourceCard()
+claimCard = ClaimCard()
+viewerQuestions = ViewerQuestions()
+assumptionsPanel = Panel("Model assumptions", [assumptions])
+assumptions = Assumptions($protocol)
+limits = Limits()
+```
+]]>openui:end

@@ -9,9 +9,33 @@ export function gatewayModelId() {
   return m && /^[\w.~-]+\/[\w.:~-]+$/.test(m) ? m : DEFAULT_MODEL;
 }
 
-export function gateway() {
-  return createOpenAI({ baseURL: GATEWAY_URL, apiKey: process.env.THESYS_API_KEY ?? "" });
+export type ReasoningEffort = "minimal" | "low" | "medium" | "high";
+
+/**
+ * Reasoning tokens dominate latency on the free model (about 95% of output tokens by default).
+ * Gateway accepts reasoning_effort minimal|low|medium|high; the SDK doesn't know this model's
+ * capabilities, so the field is added to the request body here.
+ */
+export function gateway(effort?: ReasoningEffort) {
+  const inject: typeof fetch = async (input, init) => {
+    if (effort && init?.body && typeof init.body === "string") {
+      try {
+        const body = JSON.parse(init.body);
+        if (body && typeof body === "object" && !("reasoning_effort" in body)) init = { ...init, body: JSON.stringify({ ...body, reasoning_effort: effort }) };
+      } catch {
+        // not JSON: send unchanged
+      }
+    }
+    return fetch(input, init);
+  };
+  return createOpenAI({ baseURL: GATEWAY_URL, apiKey: process.env.THESYS_API_KEY ?? "", fetch: inject });
 }
+
+function effortFrom(v: string | undefined, fallback: ReasoningEffort): ReasoningEffort {
+  return v === "minimal" || v === "low" || v === "medium" || v === "high" ? v : fallback;
+}
+export const ANALYSIS_EFFORT = effortFrom(process.env.ANALYSIS_REASONING_EFFORT, "low");
+export const COMPOSE_EFFORT = effortFrom(process.env.COMPOSE_REASONING_EFFORT, "low");
 
 export function gatewayConfigured() {
   return Boolean(process.env.THESYS_API_KEY);

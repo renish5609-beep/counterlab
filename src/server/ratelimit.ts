@@ -17,3 +17,19 @@ export function allow(clientKey: string): boolean {
   if (hits.size > 5000) hits.delete(hits.keys().next().value!);
   return true;
 }
+
+/**
+ * Browsers send Origin on cross-site POSTs. Reject a request whose Origin is another site, so other
+ * pages can't spend this deployment's free quotas. Requests without Origin (curl) still face the rate limit.
+ */
+export function sameOrigin(req: Request): boolean {
+  const origin = req.headers.get("origin");
+  if (!origin) return true;
+  try {
+    const o = new URL(origin);
+    const host = req.headers.get("x-forwarded-host") ?? req.headers.get("host");
+    return Boolean(host) && o.host === host;
+  } catch {
+    return false;
+  }
+}

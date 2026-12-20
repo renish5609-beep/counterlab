@@ -190,3 +190,58 @@ export function simulateMonty(
     series,
   };
 }
+
+/**
+ * The six equally likely cases, by symmetry with the contestant's first pick fixed at door A (0).
+ * Each case is (car door) x (the fair coin the host would use to choose between B and C),
+ * probability 1/6 each.
+ *
+ * - Random host: opens the door the coin names. When that door hides the car (two cases), the game
+ *   is void and drops out of the conditional comparison, leaving 4 cases: stay 2, switch 2 -> 1/2.
+ * - Knowing host: when the coin names the car door, he opens the other unpicked door instead,
+ *   so those same two cases become switch wins: stay 2, switch 4 -> 2/3.
+ *
+ * The two cases the protocols disagree on are exactly the ones that decide the answer.
+ */
+export interface MontyCase {
+  /** 1-based case number, 1..6. */
+  n: number;
+  car: number;
+  /** Door the host's coin names (1 = B or 2 = C). */
+  coin: number;
+  /** Door the host actually opens under this protocol. */
+  opened: number;
+  outcome: "stay" | "switch" | "void";
+  /** True for the two cases whose outcome depends on the protocol. */
+  pivotal: boolean;
+}
+
+export function montyCases(protocolInput: unknown): {
+  protocol: HostProtocol;
+  cases: MontyCase[];
+  counted: number;
+  stay: number;
+  switch: number;
+  voided: number;
+} {
+  const protocol = parseProtocol(protocolInput);
+  const cases: MontyCase[] = [];
+  let n = 0;
+  for (const car of [0, 1, 2]) {
+    for (const coin of [1, 2]) {
+      n++;
+      const pivotal = coin === car; // the coin names the car door
+      let opened = coin;
+      let outcome: MontyCase["outcome"];
+      if (pivotal && protocol === "knowing") opened = coin === 1 ? 2 : 1;
+      if (opened === car) outcome = "void";
+      else if (car === 0) outcome = "stay";
+      else outcome = "switch";
+      cases.push({ n, car, coin, opened, outcome, pivotal });
+    }
+  }
+  const stay = cases.filter((c) => c.outcome === "stay").length;
+  const sw = cases.filter((c) => c.outcome === "switch").length;
+  const voided = cases.filter((c) => c.outcome === "void").length;
+  return { protocol, cases, counted: stay + sw, stay, switch: sw, voided };
+}

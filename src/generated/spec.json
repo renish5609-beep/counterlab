@@ -2,15 +2,15 @@
   "root": "Lab",
   "components": {
     "Lab": {
-      "signature": "Lab(title: string, lede: string, children: (Columns | Panel | SourceCard | ClaimCard | Assumptions | ViewerQuestions | Limits | Question | Note | ChoiceGroup | Slider | SeedControl | ActionButton | DoorStage | MontyResults | Convergence | MontyExplainer | TrajectoryPlot | RangeCurve | ProjectileMetrics | ProjectileExplainer)[])",
+      "signature": "Lab(title: string, lede: string, children: (Columns | Panel | SourceCard | ClaimCard | Assumptions | ViewerQuestions | Limits | Question | Note | ChoiceGroup | Slider | SeedControl | ActionButton | DoorStage | CaseGrid | MontyResults | Convergence | MontyExplainer | TrajectoryPlot | RangeCurve | ProjectileMetrics | ProjectileExplainer)[])",
       "description": "Root of every experiment workspace. title: short lab name (max ~8 words). lede: one sentence saying what the user can test. children: the workspace sections in reading order."
     },
     "Columns": {
-      "signature": "Columns(children: (Panel | SourceCard | ClaimCard | Assumptions | ViewerQuestions | Limits | Question | Note | ChoiceGroup | Slider | SeedControl | ActionButton | DoorStage | MontyResults | Convergence | MontyExplainer | TrajectoryPlot | RangeCurve | ProjectileMetrics | ProjectileExplainer)[], ratio?: \"even\" | \"wide-left\" | \"wide-right\")",
+      "signature": "Columns(children: (Panel | SourceCard | ClaimCard | Assumptions | ViewerQuestions | Limits | Question | Note | ChoiceGroup | Slider | SeedControl | ActionButton | DoorStage | CaseGrid | MontyResults | Convergence | MontyExplainer | TrajectoryPlot | RangeCurve | ProjectileMetrics | ProjectileExplainer)[], ratio?: \"even\" | \"wide-left\" | \"wide-right\")",
       "description": "Two-column layout on wide screens (stacks on phones). ratio \"even\" or \"wide-left\"/\"wide-right\" (2:1). Children are Panels or content."
     },
     "Panel": {
-      "signature": "Panel(title: string, children: (SourceCard | ClaimCard | Assumptions | ViewerQuestions | Limits | Question | Note | ChoiceGroup | Slider | SeedControl | ActionButton | DoorStage | MontyResults | Convergence | MontyExplainer | TrajectoryPlot | RangeCurve | ProjectileMetrics | ProjectileExplainer)[], tone?: \"plain\" | \"controls\" | \"result\")",
+      "signature": "Panel(title: string, children: (SourceCard | ClaimCard | Assumptions | ViewerQuestions | Limits | Question | Note | ChoiceGroup | Slider | SeedControl | ActionButton | DoorStage | CaseGrid | MontyResults | Convergence | MontyExplainer | TrajectoryPlot | RangeCurve | ProjectileMetrics | ProjectileExplainer)[], tone?: \"plain\" | \"controls\" | \"result\")",
       "description": "A titled card grouping related content, e.g. 'Controls', 'Results', 'Why'. tone \"controls\" gives the control-deck styling, \"result\" emphasises outcomes, \"plain\" is neutral."
     },
     "SourceCard": {
@@ -64,6 +64,10 @@
     "DoorStage": {
       "signature": "DoorStage(protocol: string, trials: number, seed: number)",
       "description": "monty_hall: three-door view of individual simulated games, steppable pick → host opens → outcome. Pass DoorStage($protocol, $trials, $seed)."
+    },
+    "CaseGrid": {
+      "signature": "CaseGrid(protocol?: $binding<string>)",
+      "description": "monty_hall: the central insight. The six equally likely cases (car door x the host's coin), each inspectable, with a built-in Host knows / Host guesses switch bound to $protocol. Shows exactly which two switch-winning cases a guessing host removes (2/3 becomes 1/2). Pass CaseGrid($protocol). Always include it, prominently."
     },
     "MontyResults": {
       "signature": "MontyResults(protocol: string, trials: number, seed: number)",
@@ -133,8 +137,9 @@
     {
       "name": "Monty Hall visuals",
       "components": [
-        "DoorStage",
+        "CaseGrid",
         "MontyResults",
+        "DoorStage",
         "Convergence",
         "MontyExplainer"
       ]
@@ -201,6 +206,9 @@
       "DoorStage": {
         "$ref": "#/$defs/DoorStage"
       },
+      "CaseGrid": {
+        "$ref": "#/$defs/CaseGrid"
+      },
       "MontyResults": {
         "$ref": "#/$defs/MontyResults"
       },
@@ -240,6 +248,7 @@
       "SeedControl",
       "ActionButton",
       "DoorStage",
+      "CaseGrid",
       "MontyResults",
       "Convergence",
       "MontyExplainer",
@@ -306,6 +315,9 @@
                     },
                     {
                       "$ref": "#/$defs/DoorStage"
+                    },
+                    {
+                      "$ref": "#/$defs/CaseGrid"
                     },
                     {
                       "$ref": "#/$defs/MontyResults"
@@ -389,6 +401,9 @@
                     },
                     {
                       "$ref": "#/$defs/DoorStage"
+                    },
+                    {
+                      "$ref": "#/$defs/CaseGrid"
                     },
                     {
                       "$ref": "#/$defs/MontyResults"
@@ -476,6 +491,9 @@
                 },
                 {
                   "$ref": "#/$defs/DoorStage"
+                },
+                {
+                  "$ref": "#/$defs/CaseGrid"
                 },
                 {
                   "$ref": "#/$defs/MontyResults"
@@ -778,6 +796,16 @@
         ],
         "additionalProperties": false,
         "description": "monty_hall: three-door view of individual simulated games, steppable pick → host opens → outcome. Pass DoorStage($protocol, $trials, $seed)."
+      },
+      "CaseGrid": {
+        "type": "object",
+        "properties": {
+          "protocol": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "description": "monty_hall: the central insight. The six equally likely cases (car door x the host's coin), each inspectable, with a built-in Host knows / Host guesses switch bound to $protocol. Shows exactly which two switch-winning cases a guessing host removes (2/3 becomes 1/2). Pass CaseGrid($protocol). Always include it, prominently."
       },
       "MontyResults": {
         "type": "object",

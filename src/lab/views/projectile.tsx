@@ -23,10 +23,16 @@ export function TrajectoryPlotView(props: { angle: unknown; speed: unknown; heig
   const all = [...paths.cur, ...(showOpt ? paths.opt : []), ...(show45 ? paths.a45 : [])];
   const maxX = Math.max(1, ...all.map((p) => p.x)) * 1.08;
   const maxY = Math.max(1, ...all.map((p) => p.y)) * 1.15;
-  const W = 600, H = 300, L = 48, R = 16, T = 14, B = 38;
-  // Equal metres per pixel on both axes would flatten most shots; use independent scales but label both.
-  const x = (v: number) => L + ((W - L - R) * v) / maxX;
-  const y = (v: number) => T + (H - T - B) * (1 - v / maxY);
+  // One metre is the same length on both axes, so path shapes are true to life, unless that would
+  // make the plot unreadably flat or tall; then the vertical axis is stretched and the factor is shown.
+  const W = 600, L = 48, R = 16, T = 14, B = 38;
+  const PW = W - L - R;
+  const trueH = (PW * maxY) / maxX;
+  const PH = Math.min(340, Math.max(140, trueH));
+  const exaggeration = PH / trueH;
+  const H = PH + T + B;
+  const x = (v: number) => L + (PW * v) / maxX;
+  const y = (v: number) => T + PH * (1 - v / maxY);
   const d = (pts: Array<{ x: number; y: number }>) => pts.map((p, i) => `${i ? "L" : "M"}${x(p.x).toFixed(1)},${y(p.y).toFixed(1)}`).join(" ");
   const xt = niceTicks(maxX), yt = niceTicks(maxY);
   return (
@@ -47,6 +53,9 @@ export function TrajectoryPlotView(props: { angle: unknown; speed: unknown; heig
         ))}
         <text x={(W + L) / 2} y={H - 4} className="cl-axis" textAnchor="middle">horizontal distance (m)</text>
         <text x={12} y={T + 8} className="cl-axis" transform={`rotate(-90 12 ${T + 8})`} textAnchor="end">height (m)</text>
+        <text x={W - R} y={T + 10} className="cl-axis" textAnchor="end">
+          {Math.abs(exaggeration - 1) < 0.05 ? "true scale: 1 m = 1 m on both axes" : exaggeration > 1 ? `height drawn ×${num(exaggeration, exaggeration < 10 ? 1 : 0)} taller than true scale` : `height drawn at ×${num(exaggeration, 2)} of true scale`}
+        </text>
         <line x1={L} x2={W - R} y1={y(0)} y2={y(0)} className="cl-groundline" />
         {s.height > 0 ? <rect x={L - 6} y={y(s.height)} width={8} height={y(0) - y(s.height)} className="cl-platform" /> : null}
         {show45 ? <path d={d(paths.a45)} className="cl-traj is-45" /> : null}
@@ -130,16 +139,28 @@ export function ProjectileMetricsView(props: { angle: unknown; speed: unknown; h
     ["Your angle vs best", `${s.angleDelta >= 0 ? "+" : ""}${num(s.angleDelta, 1)}°`],
     ["Share of best range", `${num(s.efficiency * 100, 1)}%`],
   ];
+  const gap = 45 - s.optimalAngle;
   return (
+    <div className="cl-pinsight-wrap">
+    <div className="cl-pinsight" aria-live="polite">
+      <span className="cl-pinsight-big">{num(s.optimalAngle, 1)}°</span>
+      <span className="cl-pinsight-say">
+        is the best angle from <strong>{num(s.height, s.height % 1 ? 1 : 0)} m</strong> up at {num(s.speed, 0)} m/s
+        <span className="cl-pinsight-sub">
+          {gap < 0.05 ? "The 45° rule holds: launch and landing heights match." : `The 45° rule is off by ${num(gap, 1)}°; 45° reaches ${num(s.range45, 1)} m, the best angle ${num(s.optimalRange, 1)} m.`}
+        </span>
+      </span>
+    </div>
     <dl className="cl-metrics">
       {items.map(([k, v, hint]) => (
         <div key={k}>
           <dt>{k}</dt>
           <dd>{v}</dd>
-          {hint ? <span className="cl-muted cl-metric-hint">{hint}</span> : null}
+          {hint ? <dd className="cl-muted cl-metric-hint">{hint}</dd> : null}
         </div>
       ))}
     </dl>
+    </div>
   );
 }
 

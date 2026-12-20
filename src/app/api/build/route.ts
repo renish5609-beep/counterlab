@@ -4,7 +4,8 @@ import { composeLab } from "@/server/compose";
 import { extractSpec } from "@/server/extract";
 import { gatewayConfigured, gatewayErrorMessage } from "@/server/gateway";
 import { monidConfigured, runYouTube } from "@/server/monid";
-import { allow } from "@/server/ratelimit";
+import { allow, sameOrigin } from "@/server/ratelimit";
+import { cachedAnalysis, storeAnalysis } from "@/server/analysis-cache";
 import { parseYouTubeId, watchUrl } from "@/server/youtube";
 
 export const runtime = "nodejs";
@@ -17,6 +18,9 @@ const body = z.object({
 });
 
 export async function POST(req: Request) {
+  if (!sameOrigin(req)) return Response.json({ error: "Cross-origin requests are not accepted." }, { status: 403 });
+  if (!(req.headers.get("content-type") ?? "").includes("application/json"))
+    return Response.json({ error: "Send JSON." }, { status: 415 });
   const raw = await req.text();
   if (raw.length > 4000) return Response.json({ error: "Request too large." }, { status: 413 });
   let input: z.infer<typeof body>;
@@ -35,7 +39,7 @@ export async function POST(req: Request) {
   if (!monidConfigured() || !gatewayConfigured()) {
     return Response.json({ error: "Server is missing MONID_API_KEY or THESYS_API_KEY. See README setup." }, { status: 503 });
   }
-  const client = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
+  const client = req.headers.get("x-real-ip")?.trim() || req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
   if (!allow(client)) {
     return Response.json({ error: "Too many experiments from this address. Wait a few minutes and try again." }, { status: 429 });
   }
@@ -51,6 +55,13 @@ export async function POST(req: Request) {
         } catch {
           // client went away
         }
+      };
+      const t0 = Date.now();
+      let tStage = t0;
+      const lap = (stage: "retrieve" | "identify" | "build") => {
+        const now = Date.now();
+        send({ type: "timing", stage, ms: now - tStage });
+        tStage = now;
       };
       try {
         send({ type: "stage", stage: "retrieve", status: "active", detail: "Asking Monid for the video, captions and comments" });
@@ -87,6 +98,7 @@ export async function POST(req: Request) {
           traces: [video.trace, transcript.trace, comments.trace],
         };
         send({ type: "source", source });
+        lap("retrieve");
         send({ type: "stage", stage: "retrieve", status: "done" });
 
         send({ type: "stage", stage: "identify", status: "active", detail: "Finding a testable claim and its assumptions" });
@@ -100,9 +112,14 @@ export async function POST(req: Request) {
           });
           return;
         }
-        let result;
+        let result = cachedAnalysis(videoId, userClaim);
         try {
-          result = await extractSpec({ video: v, transcript: transcript.data, comments: comments.data, userClaim }, signal);
+          if (!result) {
+            const tA = Date.now();
+            result = await extractSpec({ video: v, transcript: transcript.data, comments: comments.data, userClaim }, signal);
+            if (result.ok) result.spec.analysis = { mode: "live", at: new Date().toISOString(), ms: Date.now() - tA };
+            storeAnalysis(videoId, userClaim, result);
+          }
         } catch (e) {
           send({ type: "stage", stage: "identify", status: "error" });
           send({ type: "error", message: `Claim analysis failed: ${gatewayErrorMessage(e)}`, retryable: true });
@@ -114,6 +131,7 @@ export async function POST(req: Request) {
           return;
         }
         send({ type: "spec", spec: result.spec });
+        lap("identify");
         send({ type: "stage", stage: "identify", status: "done" });
 
         send({ type: "stage", stage: "build", status: "active", detail: "OpenUI is composing the experiment" });
@@ -126,8 +144,10 @@ export async function POST(req: Request) {
           },
           signal,
         );
+        if (out.mode === "aborted") return;
+        lap("build");
         send({ type: "stage", stage: "build", status: out.mode === "live" ? "done" : "error" });
-        send({ type: "done" });
+        send({ type: "done", totalMs: Date.now() - t0 });
       } catch (e) {
         send({ type: "error", message: (e as Error)?.message ?? "Unexpected error.", retryable: true });
       } finally {

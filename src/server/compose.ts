@@ -2,10 +2,10 @@ import "server-only";
 import { createParser, generateSystemPrompt, type LibrarySpec } from "@openuidev/lang-core";
 import { streamText } from "ai";
 import librarySpec from "@/generated/spec.json";
-import { FAMILY_INFO, type Family } from "@/lab/families";
+import { FAMILY_INFO, FOCI, type Family } from "@/lab/families";
 import { promptOptions } from "@/lab/prompt-options";
 import type { ExperimentSpec } from "@/lab/types";
-import { gateway, gatewayErrorMessage, gatewayModelId } from "./gateway";
+import { COMPOSE_EFFORT, gateway, gatewayErrorMessage, gatewayModelId } from "./gateway";
 
 const library = librarySpec as unknown as LibrarySpec;
 // Gateway assembles the full prompt from the library spec (cloud: true) and repairs
@@ -13,7 +13,7 @@ const library = librarySpec as unknown as LibrarySpec;
 const SYSTEM = generateSystemPrompt({ cloud: true, library, promptOptions });
 
 const CORE: Record<Family, string[]> = {
-  monty_hall: ["MontyResults"],
+  monty_hall: ["CaseGrid", "MontyResults"],
   projectile: ["ProjectileMetrics"],
 };
 
@@ -26,8 +26,16 @@ export function briefFor(spec: ExperimentSpec) {
     family: spec.family,
     claim: spec.claim,
     question: spec.question,
+    focus: spec.focus,
+    focusMeans: (FOCI[spec.family] as Record<string, string>)[spec.focus] ?? "",
     variables,
     viewerQuestionsAvailable: spec.viewerQuestions.length > 0,
+    claimOrigin: spec.claimOrigin,
+    assumptions: info.assumptions.map((a) => ({
+      text: a.text,
+      changeable: Boolean(a.variable),
+      statedInSource: spec.assumptionSources?.find((s) => s.id === a.id)?.origin === "source",
+    })),
   })}</brief>`;
 }
 
@@ -56,7 +64,7 @@ export function checkProgram(program: string, family: Family): ProgramCheck {
     const re = new RegExp(`^\\${v}\\s*=`, "m");
     if (!re.test(program)) problems.push(`missing declaration ${v}`);
   }
-  const other = family === "monty_hall" ? /\b(TrajectoryPlot|RangeCurve|ProjectileMetrics|ProjectileExplainer)\(/ : /\b(DoorStage|MontyResults|Convergence|MontyExplainer)\(/;
+  const other = family === "monty_hall" ? /\b(TrajectoryPlot|RangeCurve|ProjectileMetrics|ProjectileExplainer)\(/ : /\b(DoorStage|CaseGrid|MontyResults|Convergence|MontyExplainer)\(/;
   if (other.test(program)) problems.push("uses the other family's components");
   return { ok: problems.length === 0, problems };
 }
@@ -81,7 +89,7 @@ export async function composeLab(spec: ExperimentSpec, cb: ComposeCallbacks, sig
     let text = "";
     try {
       const result = streamText({
-        model: gateway().chat(model),
+        model: gateway(COMPOSE_EFFORT).chat(model),
         system: SYSTEM,
         prompt: briefFor(spec),
         maxRetries: 0,
@@ -125,7 +133,8 @@ presetRandom = ActionButton("Try a random host", @Set($protocol, "random"), "pri
 trialsSlider = Slider("Games to simulate", 1, 100000, 1, "games", $trials, "log")
 seedCtrl = SeedControl($seed)
 resetBtn = ActionButton("Reset", @Reset($protocol, $trials, $seed), "ghost")
-resultsPanel = Panel("Results", [montyResults, doorStage, montyExplainer], "result")
+resultsPanel = Panel("Results", [caseGrid, montyResults, doorStage, montyExplainer], "result")
+caseGrid = CaseGrid($protocol)
 montyResults = MontyResults($protocol, $trials, $seed)
 doorStage = DoorStage($protocol, $trials, $seed)
 montyExplainer = MontyExplainer($protocol, $trials, $seed)

@@ -4,15 +4,18 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { LabDataContext } from "@/lab/context";
 import { library } from "@/lab/library";
-import type { BuildEvent, ExperimentSpec, SourceInfo } from "@/lab/types";
+import type { BuildEvent, ExperimentSpec, SourceInfo, ToolTrace } from "@/lab/types";
+import { AssumptionsView, ClaimCardView } from "@/lab/views/source";
 
 type StageKey = "retrieve" | "identify" | "build";
 type StageState = { status: "idle" | "active" | "done" | "error"; detail?: string };
 const STAGES: Array<{ key: StageKey; label: string; who: string }> = [
-  { key: "retrieve", label: "Retrieve source", who: "Monid" },
-  { key: "identify", label: "Identify claim", who: "Model + checks" },
-  { key: "build", label: "Build experiment", who: "OpenUI" },
+  { key: "retrieve", label: "Retrieve", who: "Monid" },
+  { key: "identify", label: "Pin down the claim", who: "Model + checks" },
+  { key: "build", label: "Compose the lab", who: "OpenUI" },
 ];
+
+const secs = (ms?: number | null) => (ms === undefined || ms === null ? "" : `${(ms / 1000).toFixed(1)} s`);
 
 const SAMPLES = [
   { label: "Monty Hall", sub: "Numberphile", url: "https://www.youtube.com/watch?v=4Lb-6rxZxx0" },
@@ -41,7 +44,10 @@ export function Bench() {
   const [recomputes, setRecomputes] = useState(0);
   const [runKey, setRunKey] = useState(0);
   const [elapsed, setElapsed] = useState(0);
+  const [timings, setTimings] = useState<Partial<Record<StageKey, number>>>({});
+  const [totalMs, setTotalMs] = useState<number | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const runRef = useRef(0);
   const resultsRef = useRef<HTMLDivElement | null>(null);
   const startedAt = useRef(0);
 
@@ -56,7 +62,13 @@ export function Bench() {
       abortRef.current?.abort();
       const ac = new AbortController();
       abortRef.current = ac;
+      const myRun = ++runRef.current;
+      const stale = () => myRun !== runRef.current;
+      // A stuck connection shouldn't spin forever: give up after the server's own limit.
+      const timeout = setTimeout(() => ac.abort(new DOMException("timeout", "TimeoutError")), 125_000);
       setRunning(true);
+      setTimings({});
+      setTotalMs(null);
       setStages(initialStages());
       setSource(null);
       setSpec(null);
@@ -76,6 +88,7 @@ export function Bench() {
           body: JSON.stringify({ url: targetUrl, claim: targetClaim.trim() || undefined }),
           signal: ac.signal,
         });
+        if (stale()) return;
         if (!res.ok || !res.body) {
           const j = await res.json().catch(() => ({}));
           setError({ message: j.error ?? `Request failed (${res.status}).`, retryable: res.status >= 500 || res.status === 429 });
@@ -86,6 +99,10 @@ export function Bench() {
         let buf = "";
         for (;;) {
           const { value, done } = await reader.read();
+          if (stale()) {
+            void reader.cancel();
+            return;
+          }
           if (done) break;
           buf += dec.decode(value, { stream: true });
           let nl: number;
@@ -122,16 +139,26 @@ export function Bench() {
               case "error":
                 setError({ message: ev.message, retryable: ev.retryable });
                 break;
+              case "timing":
+                setTimings((t) => ({ ...t, [ev.stage]: ev.ms }));
+                break;
               case "done":
+                if (ev.totalMs) setTotalMs(ev.totalMs);
                 break;
             }
           }
         }
       } catch (e) {
-        if ((e as Error).name !== "AbortError") setError({ message: "Connection lost while building. Try again.", retryable: true });
+        if (stale()) return;
+        const timedOut = ac.signal.reason instanceof DOMException && ac.signal.reason.name === "TimeoutError";
+        if (timedOut) setError({ message: "The build took too long and was stopped. The providers may be busy; try again.", retryable: true });
+        else if ((e as Error).name !== "AbortError") setError({ message: "Connection lost while building. Try again.", retryable: true });
       } finally {
-        setStreaming(false);
-        setRunning(false);
+        clearTimeout(timeout);
+        if (!stale()) {
+          setStreaming(false);
+          setRunning(false);
+        }
       }
     },
     [],
@@ -143,9 +170,24 @@ export function Bench() {
     void build(url, showClaim ? claim : "");
   };
 
-  const reset = () => {
+  const cancel = () => {
+    runRef.current++;
     abortRef.current?.abort();
     setRunning(false);
+    setStreaming(false);
+    setStages((st) => {
+      const next = { ...st };
+      for (const k of Object.keys(next) as StageKey[]) if (next[k].status === "active") next[k] = { status: "error", detail: "cancelled" };
+      return next;
+    });
+    setError({ message: "Build cancelled.", retryable: true });
+  };
+
+  const reset = () => {
+    runRef.current++;
+    abortRef.current?.abort();
+    setRunning(false);
+    setStreaming(false);
     setStages(initialStages());
     setSource(null);
     setSpec(null);
@@ -160,34 +202,38 @@ export function Bench() {
 
   const started = Object.values(stages).some((s) => s.status !== "idle") || error || unsupported;
   const payload = source && spec ? { source, spec } : null;
+  const building = stages.build.status === "active";
 
   return (
     <div className="cl-app">
       <header className="cl-top">
-        <Link href="/" className="cl-brand" aria-label="CounterLab home">
-          <svg viewBox="0 0 32 32" width="28" height="28" aria-hidden>
+        <Link href="/" className="cl-brand" aria-label="CounterLab home" onClick={reset}>
+          <svg viewBox="0 0 32 32" width="26" height="26" aria-hidden>
             <rect width="32" height="32" rx="7" fill="currentColor" />
             <path d="M11 7h10M13 7v7l-5 9a2 2 0 0 0 1.8 3h12.4a2 2 0 0 0 1.8-3l-5-9V7" fill="none" stroke="var(--cl-paper)" strokeWidth="2" strokeLinejoin="round" />
             <path d="M10.5 20h11" stroke="var(--cl-gold)" strokeWidth="2" />
           </svg>
           CounterLab
         </Link>
-        <span className="cl-top-note">Monid retrieves · OpenUI composes · your browser computes</span>
+        <a className="cl-top-link" href="https://github.com/renish5609-beep/counterlab" target="_blank" rel="noopener noreferrer">
+          Source
+        </a>
       </header>
 
       <main>
-        <section className="cl-hero">
+        <section className={"cl-hero" + (started ? " is-compact" : "")}>
           <h1>
-            Turn a claim into an <em>experiment</em>, not a chat answer.
+            Change one assumption.<br />
+            <em>Watch the claim break.</em>
           </h1>
           <p className="cl-hero-sub">
-            Paste an educational video. CounterLab pins down the claim it makes and the assumptions underneath it, then builds a lab
-            where you change one assumption and see exactly when the claim stops being true.
+            Paste an explainer video. CounterLab finds its claim and the assumptions it rests on, then builds a lab where you can
+            change one of them.
           </p>
 
           <form className="cl-form" onSubmit={onSubmit}>
-            <label htmlFor="cl-url" className="cl-label">
-              YouTube video
+            <label htmlFor="cl-url" className="cl-sr">
+              YouTube video link
             </label>
             <div className="cl-form-row">
               <input
@@ -195,27 +241,24 @@ export function Bench() {
                 type="url"
                 inputMode="url"
                 autoComplete="off"
-                placeholder="https://www.youtube.com/watch?v=…"
+                placeholder="Paste a YouTube link"
                 value={url}
                 onChange={(e) => setUrl(e.target.value)}
                 required
               />
-              <button type="submit" className="cl-btn cl-btn-primary cl-btn-lg" disabled={running || !url.trim()}>
-                {running ? "Building…" : "Build experiment"}
-              </button>
+              {running ? (
+                <button type="button" className="cl-btn cl-btn-ghost cl-btn-lg" onClick={cancel}>
+                  Cancel
+                </button>
+              ) : (
+                <button type="submit" className="cl-btn cl-btn-primary cl-btn-lg" disabled={!url.trim()}>
+                  Build the lab
+                </button>
+              )}
             </div>
             <div className="cl-form-extra">
-              <button
-                type="button"
-                className="cl-linkbtn"
-                aria-expanded={showClaim}
-                aria-controls="cl-claim-box"
-                onClick={() => setShowClaim((v) => !v)}
-              >
-                {showClaim ? "− Use the video's own claim" : "+ Test a specific claim instead"}
-              </button>
               <span className="cl-samples">
-                Try a sample:
+                <span className="cl-muted">Try</span>
                 {SAMPLES.map((s) => (
                   <button
                     key={s.url}
@@ -228,15 +271,24 @@ export function Bench() {
                       void build(s.url, "");
                     }}
                   >
-                    <strong>{s.label}</strong> <span>{s.sub}</span>
+                    {s.label} <span>· {s.sub}</span>
                   </button>
                 ))}
               </span>
+              <button
+                type="button"
+                className="cl-linkbtn"
+                aria-expanded={showClaim}
+                aria-controls="cl-claim-box"
+                onClick={() => setShowClaim((v) => !v)}
+              >
+                {showClaim ? "Use the video's claim" : "Test your own claim"}
+              </button>
             </div>
             {showClaim ? (
               <div id="cl-claim-box" className="cl-claimbox">
                 <label htmlFor="cl-claim" className="cl-label">
-                  Claim to test <span className="cl-muted">(optional, max 280 characters)</span>
+                  Your claim <span className="cl-muted">(up to 280 characters)</span>
                 </label>
                 <textarea
                   id="cl-claim"
@@ -249,10 +301,7 @@ export function Bench() {
               </div>
             ) : null}
           </form>
-          <p className="cl-scope">
-            Supported experiment families today: <strong>Monty Hall host protocols</strong> and <strong>ideal projectile range</strong>.
-            Other sources get an honest &ldquo;not supported&rdquo;.
-          </p>
+          {!started ? <p className="cl-scope">Works today for the Monty Hall problem and ideal projectile range.</p> : null}
         </section>
 
         <div ref={resultsRef} className="cl-results-anchor" />
@@ -270,26 +319,24 @@ export function Bench() {
                       <strong>{s.label}</strong>
                       <span className="cl-muted">
                         {s.who}
-                        {st.status === "active" && st.detail ? ` · ${st.detail}` : ""}
+                        {timings[s.key] !== undefined ? ` · ${secs(timings[s.key])}` : st.status === "active" ? " · working" : ""}
                       </span>
                     </span>
                   </li>
                 );
               })}
               <li className="cl-stage-time" aria-live="off">
-                {running ? `${elapsed}s` : null}
+                {running ? `${elapsed}s` : totalMs ? secs(totalMs) : null}
               </li>
             </ol>
             <p className="cl-sr" aria-live="polite">
               {STAGES.filter((s) => stages[s.key].status === "active").map((s) => `${s.label} in progress`).join(". ")}
             </p>
 
-            {source ? <RetrievalLog source={source} /> : null}
-
             {error ? (
               <div className="cl-alert is-error" role="alert">
-                <strong>Couldn&apos;t build this experiment.</strong>
-                <p>{error.message}</p>
+                <strong>{error.message === "Build cancelled." ? "Cancelled." : "Couldn’t build this lab."}</strong>
+                {error.message !== "Build cancelled." ? <p>{error.message}</p> : null}
                 <div className="cl-alert-actions">
                   {error.retryable ? (
                     <button type="button" className="cl-btn cl-btn-primary" onClick={() => void build(url, showClaim ? claim : "")}>
@@ -305,12 +352,8 @@ export function Bench() {
 
             {unsupported ? (
               <div className="cl-alert is-warn" role="status">
-                <strong>Not a supported experiment yet.</strong>
+                <strong>CounterLab can’t test this one yet.</strong>
                 <p>{unsupported}</p>
-                <p className="cl-muted">
-                  CounterLab only builds labs it can compute rigorously: the Monty Hall problem and ideal projectile range. You can add a
-                  specific claim from one of those families and try again.
-                </p>
                 <div className="cl-alert-actions">
                   <button
                     type="button"
@@ -320,7 +363,7 @@ export function Bench() {
                       window.scrollTo({ top: 0, behavior: "smooth" });
                     }}
                   >
-                    Add a claim
+                    Type a claim
                   </button>
                   <button type="button" className="cl-btn cl-btn-ghost" onClick={reset}>
                     Start over
@@ -329,19 +372,29 @@ export function Bench() {
               </div>
             ) : null}
 
+            {payload && (building || !program) && !error ? (
+              <LabDataContext.Provider value={payload}>
+                <div className="cl-preview" aria-label="Evidence found so far">
+                  <ClaimCardView />
+                  <AssumptionsView state={payload.spec.family === "monty_hall" ? "knowing" : 0} />
+                </div>
+              </LabDataContext.Provider>
+            ) : null}
+
             {payload && program ? (
               <div className="cl-workspace">
                 <div className="cl-genbar">
                   {meta?.mode === "offline-fixture" ? (
-                    <span className="cl-pill is-warn">Stored layout · live generation unavailable</span>
+                    <span className="cl-genbar-main is-warn">Stored layout · live generation failed</span>
                   ) : (
-                    <span className="cl-pill is-live">{streaming ? "OpenUI is generating…" : "Generated live by OpenUI"}</span>
+                    <span className="cl-genbar-main">
+                      <span className={"cl-live-dot" + (streaming ? " is-on" : "")} aria-hidden />
+                      {streaming ? "OpenUI is composing this lab" : "Composed live by OpenUI"}
+                    </span>
                   )}
-                  {meta ? <span className="cl-muted">model {meta.model}</span> : null}
                   {!streaming ? (
                     <span className="cl-muted" aria-live="polite">
-                      Controls recompute in your browser · no new model call
-                      {recomputes > 0 ? ` · ${recomputes} local update${recomputes === 1 ? "" : "s"}` : ""}
+                      Controls run in your browser{recomputes > 0 ? ` · ${recomputes} update${recomputes === 1 ? "" : "s"}, 0 model calls` : ""}
                     </span>
                   ) : null}
                 </div>
@@ -357,78 +410,172 @@ export function Bench() {
                     }}
                   />
                 </LabDataContext.Provider>
-                <details className="cl-inspector">
-                  <summary>View the generated OpenUI Lang</summary>
-                  <p className="cl-muted">
-                    This is the program the model streamed. The renderer turns it into the workspace above, using CounterLab&apos;s component
-                    library; every number comes from the deterministic kernels, not the model.
-                  </p>
-                  <pre>{program}</pre>
-                </details>
+                {!streaming ? <EvidenceTrail source={payload.source} spec={payload.spec} meta={meta} timings={timings} program={program} /> : null}
                 <div className="cl-again">
                   <button type="button" className="cl-btn cl-btn-ghost" onClick={reset}>
-                    New experiment
+                    New lab
                   </button>
                 </div>
               </div>
-            ) : running && !error && !unsupported ? (
+            ) : running && !error && !unsupported && !payload ? (
               <div className="cl-skeleton" aria-hidden>
                 <div />
                 <div />
                 <div />
               </div>
             ) : null}
+            {!payload && source && !running ? <EvidenceTrail source={source} timings={timings} /> : null}
           </section>
         ) : (
           <HowItWorks />
         )}
       </main>
       <footer className="cl-foot">
-        <span>
-          CounterLab · built for Burn the Chat ·{" "}
-          <a href="https://github.com/renish5609-beep/counterlab" target="_blank" rel="noopener noreferrer">
-            source on GitHub
-          </a>
-        </span>
-        <span className="cl-muted">Simulations test a stated model. They are not verdicts on a video or its creator.</span>
+        <span>CounterLab · Burn the Chat 2026</span>
+        <span className="cl-muted">A lab tests a stated model. It is not a verdict on a video or its creator.</span>
       </footer>
     </div>
   );
 }
 
-function RetrievalLog({ source }: { source: SourceInfo }) {
+function fmtWhen(iso?: string) {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? "—" : d.toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit", timeZoneName: "short" });
+}
+
+function money(m?: { value: number; currency: string }) {
+  return m ? `${m.value === 0 ? "0" : m.value} ${m.currency}` : "not reported";
+}
+
+function TraceRow({ t }: { t: ToolTrace }) {
   return (
-    <details className="cl-log">
+    <tr>
+      <td>
+        <code>POST /v1/run</code>
+        <span className="cl-trace-ep">
+          {t.provider} <code>{t.endpoint}</code>
+        </span>
+      </td>
+      <td>
+        <span className={"cl-tagline " + (t.status === "ok" ? "is-source" : t.status === "unavailable" ? "is-default" : "is-user")}>
+          {t.status === "ok" ? "retrieved" : t.status === "unavailable" ? "not available" : "failed"}
+        </span>
+        {t.httpStatus ? <span className="cl-muted"> HTTP {t.httpStatus}</span> : null}
+        {t.note && t.status !== "ok" ? <span className="cl-trace-note">{t.note}</span> : null}
+      </td>
+      <td>
+        {t.mode === "live" ? "Live call" : "Cached"}
+        <span className="cl-trace-note">
+          {t.mode === "live"
+            ? `round trip ${secs(t.latencyMs)}${t.runMs !== undefined ? ` · Monid run ${secs(t.runMs)}` : ""}`
+            : `served ${fmtWhen(t.servedAt)}; no new call`}
+        </span>
+      </td>
+      <td>
+        {t.runId ? <code className="cl-runid">{t.runId}</code> : "—"}
+        <span className="cl-trace-note">completed {fmtWhen(t.retrievedAt)}</span>
+      </td>
+      <td>
+        {money(t.cost)}
+        <span className="cl-trace-note">cap {t.maxCost ?? "—"} USD · price {money(t.price)}</span>
+      </td>
+    </tr>
+  );
+}
+
+function EvidenceTrail({
+  source,
+  spec,
+  meta,
+  timings,
+  program,
+}: {
+  source: SourceInfo;
+  spec?: ExperimentSpec;
+  meta?: { model: string; attempt: number; mode: "live" | "offline-fixture"; note?: string } | null;
+  timings: Partial<Record<StageKey, number>>;
+  program?: string;
+}) {
+  const live = source.traces.filter((t) => t.mode === "live").length;
+  const cached = source.traces.filter((t) => t.mode === "cached").length;
+  return (
+    <details className="cl-trail">
       <summary>
-        <span className="cl-pill is-ok">Monid</span> {source.traces.filter((t) => t.status === "ok").length} of {source.traces.length} sources
-        retrieved for <em>{source.title}</em>
+        <span className="cl-trail-title">Evidence trail</span>
+        <span className="cl-muted">
+          {source.traces.filter((t) => t.status === "ok").length} of {source.traces.length} Monid calls retrieved
+          {live ? ` · ${live} live` : ""}
+          {cached ? ` · ${cached} cached` : ""} · cost {source.traces.every((t) => !t.cost || t.cost.value === 0) ? "0 USD" : "see table"}
+        </span>
       </summary>
-      <table className="cl-table cl-log-table">
-        <thead>
-          <tr>
-            <th scope="col">Monid tool</th>
-            <th scope="col">Result</th>
-            <th scope="col">Mode</th>
-            <th scope="col">Time</th>
-          </tr>
-        </thead>
-        <tbody>
-          {source.traces.map((t) => (
-            <tr key={t.tool}>
-              <td>
-                <code>{t.tool}</code>
-              </td>
-              <td>
-                {t.status === "ok" ? "retrieved" : t.status === "unavailable" ? "not available" : "failed"}
-                {t.httpStatus ? <span className="cl-muted"> · HTTP {t.httpStatus}</span> : null}
-                {t.note && t.status !== "ok" ? <span className="cl-muted"> · {t.note}</span> : null}
-              </td>
-              <td>{t.mode === "live" ? "live call" : t.mode === "cached" ? "cached result" : "offline fixture"}</td>
-              <td>{t.retrievedAt ? new Date(t.retrievedAt).toLocaleTimeString("en-US") : "—"}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <div className="cl-trail-body">
+        <h4>1 · Source retrieval through Monid</h4>
+        <div className="cl-scroll">
+          <table className="cl-table cl-trace">
+            <thead>
+              <tr>
+                <th scope="col">Endpoint</th>
+                <th scope="col">Result</th>
+                <th scope="col">Mode</th>
+                <th scope="col">Run id</th>
+                <th scope="col">Cost</th>
+              </tr>
+            </thead>
+            <tbody>
+              {source.traces.map((t) => (
+                <TraceRow key={t.endpoint} t={t} />
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p className="cl-footnote">
+          Values are copied from Monid&apos;s run responses (runId, createdAt, completedAt, cost, price). A cached row repeats the
+          original run&apos;s id and time. Video: <a href={source.url} target="_blank" rel="noopener noreferrer">{source.title}</a>, {source.channel}
+          {source.captions === "retrieved" ? `; captions${source.captionLanguage ? ` (${source.captionLanguage})` : ""}` : "; no captions"}
+          {source.comments === "retrieved" ? `; top ${source.commentCount} comments` : "; no comments"}. Stage time {secs(timings.retrieve)}.
+        </p>
+        {spec ? (
+          <>
+            <h4>2 · Claim analysis</h4>
+            <ul className="cl-trail-list">
+              <li>
+                {spec.analysis?.mode === "cached" ? "Reused this server’s earlier analysis from " : "Analysed live by the model at "}
+                {fmtWhen(spec.analysis?.at)}
+                {spec.analysis?.ms ? ` (${secs(spec.analysis.ms)})` : ""}.
+              </li>
+              <li>
+                Claim {spec.claimOrigin === "user" ? "typed by you" : "paraphrased from the video by the model"}
+                {spec.evidence ? "; its supporting excerpt was found verbatim in the captions" : "; no verbatim supporting excerpt was confirmed"}.
+              </li>
+              <li>
+                {spec.assumptionSources.filter((a) => a.origin === "source").length} of {spec.assumptionSources.length} assumptions are stated in
+                the captions (each excerpt checked word for word against Monid&apos;s transcript); the rest are standard model assumptions.
+              </li>
+              <li>{spec.viewerQuestions.length} viewer question{spec.viewerQuestions.length === 1 ? "" : "s"}, each linked to its retrieved comment.</li>
+            </ul>
+          </>
+        ) : null}
+        {meta ? (
+          <>
+            <h4>3 · Interface generation</h4>
+            <ul className="cl-trail-list">
+              <li>
+                {meta.mode === "live" ? `Generated live through OpenUI Gateway, attempt ${meta.attempt}` : "Live generation failed; a stored program was used"} · model{" "}
+                <code>{meta.model}</code>
+                {timings.build !== undefined ? ` · ${secs(timings.build)}` : ""}.
+              </li>
+              <li>Every number in the lab is computed in your browser by deterministic kernels. Controls make no further requests.</li>
+            </ul>
+            {program ? (
+              <details className="cl-inspector">
+                <summary>Generated OpenUI Lang ({program.split("\n").filter(Boolean).length} statements)</summary>
+                <pre>{program}</pre>
+              </details>
+            ) : null}
+          </>
+        ) : null}
+      </div>
     </details>
   );
 }
@@ -437,19 +584,19 @@ function HowItWorks() {
   return (
     <section className="cl-how" aria-label="How it works">
       <div>
-        <span className="cl-how-num">1</span>
+        <span className="cl-how-num">01</span>
         <h2>Retrieve</h2>
-        <p>Monid fetches the video&apos;s metadata, captions and top comments. Nothing is invented if a source is missing.</p>
+        <p>Monid fetches the video&apos;s details, captions and top comments. Missing sources stay missing.</p>
       </div>
       <div>
-        <span className="cl-how-num">2</span>
+        <span className="cl-how-num">02</span>
         <h2>Pin down</h2>
-        <p>A model names the testable claim; CounterLab checks the quoted excerpt really appears in the captions and lists the exact assumptions.</p>
+        <p>The claim and each assumption are tied to caption excerpts that are checked word for word, with timestamps.</p>
       </div>
       <div>
-        <span className="cl-how-num">3</span>
+        <span className="cl-how-num">03</span>
         <h2>Experiment</h2>
-        <p>OpenUI generates a lab for this claim. Move a control and validated kernels recompute instantly, with no further AI call.</p>
+        <p>OpenUI composes a lab for this claim. Every number is computed in your browser, so controls respond instantly.</p>
       </div>
     </section>
   );
