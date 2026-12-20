@@ -23,3 +23,9 @@ Times are US Central (CST) on 2026-12-20. Submission closes 2026-12-21 at 01:59 
 - Invalid URLs (other hosts, look-alike hosts, bad ids, credentials in URL): HTTP 400 before any external call.
 - Mobile (iPhone 13 emulation): no horizontal overflow, keyboard radio selection works, reload returns to a clean landing.
 - Console in the core journey: no errors except the YouTube thumbnail (`i.ytimg.com`), which this sandbox's network policy blocks. The card hides a failed thumbnail.
+
+## Deployment (verified)
+- Vercel project `counterlab` (team drea), linked to this repo, production branch `main`. Commit `8b2741e` built in about 45 s, state READY.
+- Public URL https://counterlab-psi.vercel.app returns 200. An invalid URL gets HTTP 400. The Monty Hall build made 3 live Monid calls (HTTP 200) and produced a live OpenUI program (~32 s).
+- Clean Playwright session against the live URL: Monty Hall random host gives 360/695 vs 335/695 with 305 excluded. Projectile at h = 30 m gives a best angle of 32.5°. 0 API calls after interactions in both.
+- Secrets are set in the Vercel dashboard by the owner as server-only variables. `OPENUI_MODEL` is a plain variable.

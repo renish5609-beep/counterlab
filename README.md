@@ -4,6 +4,8 @@
 
 Paste a public educational YouTube video. CounterLab retrieves the video's metadata, captions and top comments through **Monid**, pins down the testable claim and the assumptions underneath it, and **OpenUI** generates an interactive experiment workspace for that claim. Change an assumption and the result is recomputed instantly in your browser by validated, deterministic code. No model call happens when you move a control, and the model never writes a number.
 
+**Live demo:** https://counterlab-psi.vercel.app
+
 Built for the [Burn the Chat](https://www.burnthechat.com/) buildathon (Application track, Best Use of Monid).
 
 | Supported lab | Claim | Assumption you change | What you see |
