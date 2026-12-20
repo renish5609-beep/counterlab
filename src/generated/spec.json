@@ -1,0 +1,934 @@
+{
+  "root": "Lab",
+  "components": {
+    "Lab": {
+      "signature": "Lab(title: string, lede: string, children: (Columns | Panel | SourceCard | ClaimCard | Assumptions | ViewerQuestions | Limits | Question | Note | ChoiceGroup | Slider | SeedControl | ActionButton | DoorStage | MontyResults | Convergence | MontyExplainer | TrajectoryPlot | RangeCurve | ProjectileMetrics | ProjectileExplainer)[])",
+      "description": "Root of every experiment workspace. title: short lab name (max ~8 words). lede: one sentence saying what the user can test. children: the workspace sections in reading order."
+    },
+    "Columns": {
+      "signature": "Columns(children: (Panel | SourceCard | ClaimCard | Assumptions | ViewerQuestions | Limits | Question | Note | ChoiceGroup | Slider | SeedControl | ActionButton | DoorStage | MontyResults | Convergence | MontyExplainer | TrajectoryPlot | RangeCurve | ProjectileMetrics | ProjectileExplainer)[], ratio?: \"even\" | \"wide-left\" | \"wide-right\")",
+      "description": "Two-column layout on wide screens (stacks on phones). ratio \"even\" or \"wide-left\"/\"wide-right\" (2:1). Children are Panels or content."
+    },
+    "Panel": {
+      "signature": "Panel(title: string, children: (SourceCard | ClaimCard | Assumptions | ViewerQuestions | Limits | Question | Note | ChoiceGroup | Slider | SeedControl | ActionButton | DoorStage | MontyResults | Convergence | MontyExplainer | TrajectoryPlot | RangeCurve | ProjectileMetrics | ProjectileExplainer)[], tone?: \"plain\" | \"controls\" | \"result\")",
+      "description": "A titled card grouping related content, e.g. 'Controls', 'Results', 'Why'. tone \"controls\" gives the control-deck styling, \"result\" emphasises outcomes, \"plain\" is neutral."
+    },
+    "SourceCard": {
+      "signature": "SourceCard()",
+      "description": "Attribution for the retrieved source video: title, channel, link, Monid retrieval time and caption/comment status. Takes no arguments; data comes from the server. Include exactly once."
+    },
+    "ClaimCard": {
+      "signature": "ClaimCard(label?: string)",
+      "description": "The validated claim under test, with its origin (user-provided or paraphrased) and any verified transcript excerpt. Optional label overrides the small heading. Include exactly once."
+    },
+    "Assumptions": {
+      "signature": "Assumptions(state?: string | number)",
+      "description": "The exact assumptions of the experiment's model, highlighting the one the user can change. Pass the $variable that controls the changeable assumption: $protocol for monty_hall, $height for projectile."
+    },
+    "ViewerQuestions": {
+      "signature": "ViewerQuestions(title?: string)",
+      "description": "Up to three paraphrased questions or misconceptions from retrieved YouTube comments, each linked to the original. Renders nothing when none were retrieved. Optional title."
+    },
+    "Limits": {
+      "signature": "Limits()",
+      "description": "The 'What this does not establish' statement for this experiment family. No arguments. Include exactly once, near the end."
+    },
+    "Question": {
+      "signature": "Question(text: string)",
+      "description": "The bounded 'change an assumption' question this lab answers, as one sentence ending in '?'. Never state numeric results here."
+    },
+    "Note": {
+      "signature": "Note(text: string)",
+      "description": "A short plain-language instruction or hint for the user (one or two sentences). Never state numeric results."
+    },
+    "Choice": {
+      "signature": "Choice(value: string, label: string, hint?: string)",
+      "description": "One option of a ChoiceGroup. value is the exact state value; label is short; hint is an optional one-line explanation."
+    },
+    "ChoiceGroup": {
+      "signature": "ChoiceGroup(label: string, options: Choice[], value?: $binding<string>)",
+      "description": "Segmented radio buttons bound to a string $variable. Use for the monty_hall host protocol with Choice values exactly \"knowing\" and \"random\"."
+    },
+    "Slider": {
+      "signature": "Slider(label: string, min: number, max: number, step: number, unit?: string, value?: $binding<number>)",
+      "description": "Labelled range slider with a number box, bound to a numeric $variable. min/max/step are numbers; unit is a short suffix such as \"°\", \"m/s\", \"m\" or \"games\". Stay within the variable's allowed range."
+    },
+    "SeedControl": {
+      "signature": "SeedControl(value?: $binding<number>)",
+      "description": "Shows the random seed bound to $seed with a 'New sample' button that picks the next seed deterministically. Use for monty_hall."
+    },
+    "ActionButton": {
+      "signature": "ActionButton(label: string, action?: ActionExpression, variant?: \"primary\" | \"ghost\")",
+      "description": "A button that runs an action, e.g. reset every $variable to its declared default with @Reset($a, $b, $c), or apply a preset with Action([@Set($a, v), ...])."
+    },
+    "DoorStage": {
+      "signature": "DoorStage(protocol: string, trials: number, seed: number)",
+      "description": "monty_hall: three-door view of individual simulated games, steppable pick → host opens → outcome. Pass DoorStage($protocol, $trials, $seed)."
+    },
+    "MontyResults": {
+      "signature": "MontyResults(protocol: string, trials: number, seed: number)",
+      "description": "monty_hall: exact vs simulated win rates for stay and switch, with raw counts, the counted denominator and excluded games. Pass MontyResults($protocol, $trials, $seed). This is the core result; always include it."
+    },
+    "Convergence": {
+      "signature": "Convergence(protocol: string, trials: number, seed: number)",
+      "description": "monty_hall: line chart of running stay/switch win rates as games accumulate, against the exact values. Pass Convergence($protocol, $trials, $seed)."
+    },
+    "MontyExplainer": {
+      "signature": "MontyExplainer(protocol: string, trials: number, seed: number)",
+      "description": "monty_hall: computed plain-language explanation of why the current protocol gives its result. Pass MontyExplainer($protocol, $trials, $seed)."
+    },
+    "TrajectoryPlot": {
+      "signature": "TrajectoryPlot(angle: number, speed: number, height: number, compare?: \"45\" | \"both\" | \"optimal\" | \"none\")",
+      "description": "projectile: plots the flight path until impact, optionally against the best-angle and 45° paths. Pass TrajectoryPlot($angle, $speed, $height, compare) with compare \"both\" (default), \"optimal\", \"45\" or \"none\"."
+    },
+    "RangeCurve": {
+      "signature": "RangeCurve(angle: number, speed: number, height: number)",
+      "description": "projectile: range as a function of launch angle (0-90°) for the current speed and height, marking the peak, 45° and the current angle. Pass RangeCurve($angle, $speed, $height)."
+    },
+    "ProjectileMetrics": {
+      "signature": "ProjectileMetrics(angle: number, speed: number, height: number)",
+      "description": "projectile: computed range, flight time, peak height, best angle, angle gap and share of best range. Pass ProjectileMetrics($angle, $speed, $height). Always include it."
+    },
+    "ProjectileExplainer": {
+      "signature": "ProjectileExplainer(angle: number, speed: number, height: number)",
+      "description": "projectile: computed plain-language explanation of why the best angle is what it is. Pass ProjectileExplainer($angle, $speed, $height)."
+    }
+  },
+  "componentGroups": [
+    {
+      "name": "Layout",
+      "components": [
+        "Lab",
+        "Columns",
+        "Panel"
+      ]
+    },
+    {
+      "name": "Grounding (server data, no free text)",
+      "components": [
+        "SourceCard",
+        "ClaimCard",
+        "Assumptions",
+        "ViewerQuestions",
+        "Limits"
+      ]
+    },
+    {
+      "name": "Text",
+      "components": [
+        "Question",
+        "Note"
+      ]
+    },
+    {
+      "name": "Controls",
+      "components": [
+        "ChoiceGroup",
+        "Choice",
+        "Slider",
+        "SeedControl",
+        "ActionButton"
+      ]
+    },
+    {
+      "name": "Monty Hall visuals",
+      "components": [
+        "DoorStage",
+        "MontyResults",
+        "Convergence",
+        "MontyExplainer"
+      ]
+    },
+    {
+      "name": "Projectile visuals",
+      "components": [
+        "TrajectoryPlot",
+        "RangeCurve",
+        "ProjectileMetrics",
+        "ProjectileExplainer"
+      ]
+    }
+  ],
+  "schema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "Lab": {
+        "$ref": "#/$defs/Lab"
+      },
+      "Columns": {
+        "$ref": "#/$defs/Columns"
+      },
+      "Panel": {
+        "$ref": "#/$defs/Panel"
+      },
+      "SourceCard": {
+        "$ref": "#/$defs/SourceCard"
+      },
+      "ClaimCard": {
+        "$ref": "#/$defs/ClaimCard"
+      },
+      "Assumptions": {
+        "$ref": "#/$defs/Assumptions"
+      },
+      "ViewerQuestions": {
+        "$ref": "#/$defs/ViewerQuestions"
+      },
+      "Limits": {
+        "$ref": "#/$defs/Limits"
+      },
+      "Question": {
+        "$ref": "#/$defs/Question"
+      },
+      "Note": {
+        "$ref": "#/$defs/Note"
+      },
+      "Choice": {
+        "$ref": "#/$defs/Choice"
+      },
+      "ChoiceGroup": {
+        "$ref": "#/$defs/ChoiceGroup"
+      },
+      "Slider": {
+        "$ref": "#/$defs/Slider"
+      },
+      "SeedControl": {
+        "$ref": "#/$defs/SeedControl"
+      },
+      "ActionButton": {
+        "$ref": "#/$defs/ActionButton"
+      },
+      "DoorStage": {
+        "$ref": "#/$defs/DoorStage"
+      },
+      "MontyResults": {
+        "$ref": "#/$defs/MontyResults"
+      },
+      "Convergence": {
+        "$ref": "#/$defs/Convergence"
+      },
+      "MontyExplainer": {
+        "$ref": "#/$defs/MontyExplainer"
+      },
+      "TrajectoryPlot": {
+        "$ref": "#/$defs/TrajectoryPlot"
+      },
+      "RangeCurve": {
+        "$ref": "#/$defs/RangeCurve"
+      },
+      "ProjectileMetrics": {
+        "$ref": "#/$defs/ProjectileMetrics"
+      },
+      "ProjectileExplainer": {
+        "$ref": "#/$defs/ProjectileExplainer"
+      }
+    },
+    "required": [
+      "Lab",
+      "Columns",
+      "Panel",
+      "SourceCard",
+      "ClaimCard",
+      "Assumptions",
+      "ViewerQuestions",
+      "Limits",
+      "Question",
+      "Note",
+      "Choice",
+      "ChoiceGroup",
+      "Slider",
+      "SeedControl",
+      "ActionButton",
+      "DoorStage",
+      "MontyResults",
+      "Convergence",
+      "MontyExplainer",
+      "TrajectoryPlot",
+      "RangeCurve",
+      "ProjectileMetrics",
+      "ProjectileExplainer"
+    ],
+    "additionalProperties": false,
+    "$defs": {
+      "Lab": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "lede": {
+            "type": "string"
+          },
+          "children": {
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Columns"
+                },
+                {
+                  "$ref": "#/$defs/Panel"
+                },
+                {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/SourceCard"
+                    },
+                    {
+                      "$ref": "#/$defs/ClaimCard"
+                    },
+                    {
+                      "$ref": "#/$defs/Assumptions"
+                    },
+                    {
+                      "$ref": "#/$defs/ViewerQuestions"
+                    },
+                    {
+                      "$ref": "#/$defs/Limits"
+                    },
+                    {
+                      "$ref": "#/$defs/Question"
+                    },
+                    {
+                      "$ref": "#/$defs/Note"
+                    },
+                    {
+                      "$ref": "#/$defs/ChoiceGroup"
+                    },
+                    {
+                      "$ref": "#/$defs/Slider"
+                    },
+                    {
+                      "$ref": "#/$defs/SeedControl"
+                    },
+                    {
+                      "$ref": "#/$defs/ActionButton"
+                    },
+                    {
+                      "$ref": "#/$defs/DoorStage"
+                    },
+                    {
+                      "$ref": "#/$defs/MontyResults"
+                    },
+                    {
+                      "$ref": "#/$defs/Convergence"
+                    },
+                    {
+                      "$ref": "#/$defs/MontyExplainer"
+                    },
+                    {
+                      "$ref": "#/$defs/TrajectoryPlot"
+                    },
+                    {
+                      "$ref": "#/$defs/RangeCurve"
+                    },
+                    {
+                      "$ref": "#/$defs/ProjectileMetrics"
+                    },
+                    {
+                      "$ref": "#/$defs/ProjectileExplainer"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        "required": [
+          "title",
+          "lede",
+          "children"
+        ],
+        "additionalProperties": false,
+        "description": "Root of every experiment workspace. title: short lab name (max ~8 words). lede: one sentence saying what the user can test. children: the workspace sections in reading order."
+      },
+      "Columns": {
+        "type": "object",
+        "properties": {
+          "children": {
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Panel"
+                },
+                {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/SourceCard"
+                    },
+                    {
+                      "$ref": "#/$defs/ClaimCard"
+                    },
+                    {
+                      "$ref": "#/$defs/Assumptions"
+                    },
+                    {
+                      "$ref": "#/$defs/ViewerQuestions"
+                    },
+                    {
+                      "$ref": "#/$defs/Limits"
+                    },
+                    {
+                      "$ref": "#/$defs/Question"
+                    },
+                    {
+                      "$ref": "#/$defs/Note"
+                    },
+                    {
+                      "$ref": "#/$defs/ChoiceGroup"
+                    },
+                    {
+                      "$ref": "#/$defs/Slider"
+                    },
+                    {
+                      "$ref": "#/$defs/SeedControl"
+                    },
+                    {
+                      "$ref": "#/$defs/ActionButton"
+                    },
+                    {
+                      "$ref": "#/$defs/DoorStage"
+                    },
+                    {
+                      "$ref": "#/$defs/MontyResults"
+                    },
+                    {
+                      "$ref": "#/$defs/Convergence"
+                    },
+                    {
+                      "$ref": "#/$defs/MontyExplainer"
+                    },
+                    {
+                      "$ref": "#/$defs/TrajectoryPlot"
+                    },
+                    {
+                      "$ref": "#/$defs/RangeCurve"
+                    },
+                    {
+                      "$ref": "#/$defs/ProjectileMetrics"
+                    },
+                    {
+                      "$ref": "#/$defs/ProjectileExplainer"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "ratio": {
+            "type": "string",
+            "enum": [
+              "even",
+              "wide-left",
+              "wide-right"
+            ]
+          }
+        },
+        "required": [
+          "children"
+        ],
+        "additionalProperties": false,
+        "description": "Two-column layout on wide screens (stacks on phones). ratio \"even\" or \"wide-left\"/\"wide-right\" (2:1). Children are Panels or content."
+      },
+      "Panel": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "children": {
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/SourceCard"
+                },
+                {
+                  "$ref": "#/$defs/ClaimCard"
+                },
+                {
+                  "$ref": "#/$defs/Assumptions"
+                },
+                {
+                  "$ref": "#/$defs/ViewerQuestions"
+                },
+                {
+                  "$ref": "#/$defs/Limits"
+                },
+                {
+                  "$ref": "#/$defs/Question"
+                },
+                {
+                  "$ref": "#/$defs/Note"
+                },
+                {
+                  "$ref": "#/$defs/ChoiceGroup"
+                },
+                {
+                  "$ref": "#/$defs/Slider"
+                },
+                {
+                  "$ref": "#/$defs/SeedControl"
+                },
+                {
+                  "$ref": "#/$defs/ActionButton"
+                },
+                {
+                  "$ref": "#/$defs/DoorStage"
+                },
+                {
+                  "$ref": "#/$defs/MontyResults"
+                },
+                {
+                  "$ref": "#/$defs/Convergence"
+                },
+                {
+                  "$ref": "#/$defs/MontyExplainer"
+                },
+                {
+                  "$ref": "#/$defs/TrajectoryPlot"
+                },
+                {
+                  "$ref": "#/$defs/RangeCurve"
+                },
+                {
+                  "$ref": "#/$defs/ProjectileMetrics"
+                },
+                {
+                  "$ref": "#/$defs/ProjectileExplainer"
+                }
+              ]
+            }
+          },
+          "tone": {
+            "type": "string",
+            "enum": [
+              "plain",
+              "controls",
+              "result"
+            ]
+          }
+        },
+        "required": [
+          "title",
+          "children"
+        ],
+        "additionalProperties": false,
+        "description": "A titled card grouping related content, e.g. 'Controls', 'Results', 'Why'. tone \"controls\" gives the control-deck styling, \"result\" emphasises outcomes, \"plain\" is neutral."
+      },
+      "SourceCard": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false,
+        "description": "Attribution for the retrieved source video: title, channel, link, Monid retrieval time and caption/comment status. Takes no arguments; data comes from the server. Include exactly once."
+      },
+      "ClaimCard": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "description": "The validated claim under test, with its origin (user-provided or paraphrased) and any verified transcript excerpt. Optional label overrides the small heading. Include exactly once."
+      },
+      "Assumptions": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": [
+              "string",
+              "number"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "description": "The exact assumptions of the experiment's model, highlighting the one the user can change. Pass the $variable that controls the changeable assumption: $protocol for monty_hall, $height for projectile."
+      },
+      "ViewerQuestions": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "description": "Up to three paraphrased questions or misconceptions from retrieved YouTube comments, each linked to the original. Renders nothing when none were retrieved. Optional title."
+      },
+      "Limits": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false,
+        "description": "The 'What this does not establish' statement for this experiment family. No arguments. Include exactly once, near the end."
+      },
+      "Question": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "additionalProperties": false,
+        "description": "The bounded 'change an assumption' question this lab answers, as one sentence ending in '?'. Never state numeric results here."
+      },
+      "Note": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "additionalProperties": false,
+        "description": "A short plain-language instruction or hint for the user (one or two sentences). Never state numeric results."
+      },
+      "ChoiceGroup": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/Choice"
+            }
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "options"
+        ],
+        "additionalProperties": false,
+        "description": "Segmented radio buttons bound to a string $variable. Use for the monty_hall host protocol with Choice values exactly \"knowing\" and \"random\"."
+      },
+      "Choice": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "hint": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "value",
+          "label"
+        ],
+        "additionalProperties": false,
+        "description": "One option of a ChoiceGroup. value is the exact state value; label is short; hint is an optional one-line explanation."
+      },
+      "Slider": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "min": {
+            "type": "number"
+          },
+          "max": {
+            "type": "number"
+          },
+          "step": {
+            "type": "number"
+          },
+          "unit": {
+            "type": "string"
+          },
+          "value": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "label",
+          "min",
+          "max",
+          "step"
+        ],
+        "additionalProperties": false,
+        "description": "Labelled range slider with a number box, bound to a numeric $variable. min/max/step are numbers; unit is a short suffix such as \"°\", \"m/s\", \"m\" or \"games\". Stay within the variable's allowed range."
+      },
+      "SeedControl": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "number"
+          }
+        },
+        "additionalProperties": false,
+        "description": "Shows the random seed bound to $seed with a 'New sample' button that picks the next seed deterministically. Use for monty_hall."
+      },
+      "ActionButton": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "action": {
+            "$ref": "#/$defs/ActionExpression"
+          },
+          "variant": {
+            "type": "string",
+            "enum": [
+              "primary",
+              "ghost"
+            ]
+          }
+        },
+        "required": [
+          "label"
+        ],
+        "additionalProperties": false,
+        "description": "A button that runs an action, e.g. reset every $variable to its declared default with @Reset($a, $b, $c), or apply a preset with Action([@Set($a, v), ...])."
+      },
+      "ActionExpression": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "open_url"
+              },
+              "url": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "url"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "continue_conversation"
+              },
+              "context": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string"
+              },
+              "params": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {}
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "DoorStage": {
+        "type": "object",
+        "properties": {
+          "protocol": {
+            "type": "string"
+          },
+          "trials": {
+            "type": "number"
+          },
+          "seed": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "protocol",
+          "trials",
+          "seed"
+        ],
+        "additionalProperties": false,
+        "description": "monty_hall: three-door view of individual simulated games, steppable pick → host opens → outcome. Pass DoorStage($protocol, $trials, $seed)."
+      },
+      "MontyResults": {
+        "type": "object",
+        "properties": {
+          "protocol": {
+            "type": "string"
+          },
+          "trials": {
+            "type": "number"
+          },
+          "seed": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "protocol",
+          "trials",
+          "seed"
+        ],
+        "additionalProperties": false,
+        "description": "monty_hall: exact vs simulated win rates for stay and switch, with raw counts, the counted denominator and excluded games. Pass MontyResults($protocol, $trials, $seed). This is the core result; always include it."
+      },
+      "Convergence": {
+        "type": "object",
+        "properties": {
+          "protocol": {
+            "type": "string"
+          },
+          "trials": {
+            "type": "number"
+          },
+          "seed": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "protocol",
+          "trials",
+          "seed"
+        ],
+        "additionalProperties": false,
+        "description": "monty_hall: line chart of running stay/switch win rates as games accumulate, against the exact values. Pass Convergence($protocol, $trials, $seed)."
+      },
+      "MontyExplainer": {
+        "type": "object",
+        "properties": {
+          "protocol": {
+            "type": "string"
+          },
+          "trials": {
+            "type": "number"
+          },
+          "seed": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "protocol",
+          "trials",
+          "seed"
+        ],
+        "additionalProperties": false,
+        "description": "monty_hall: computed plain-language explanation of why the current protocol gives its result. Pass MontyExplainer($protocol, $trials, $seed)."
+      },
+      "TrajectoryPlot": {
+        "type": "object",
+        "properties": {
+          "angle": {
+            "type": "number"
+          },
+          "speed": {
+            "type": "number"
+          },
+          "height": {
+            "type": "number"
+          },
+          "compare": {
+            "type": "string",
+            "enum": [
+              "45",
+              "both",
+              "optimal",
+              "none"
+            ]
+          }
+        },
+        "required": [
+          "angle",
+          "speed",
+          "height"
+        ],
+        "additionalProperties": false,
+        "description": "projectile: plots the flight path until impact, optionally against the best-angle and 45° paths. Pass TrajectoryPlot($angle, $speed, $height, compare) with compare \"both\" (default), \"optimal\", \"45\" or \"none\"."
+      },
+      "RangeCurve": {
+        "type": "object",
+        "properties": {
+          "angle": {
+            "type": "number"
+          },
+          "speed": {
+            "type": "number"
+          },
+          "height": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "angle",
+          "speed",
+          "height"
+        ],
+        "additionalProperties": false,
+        "description": "projectile: range as a function of launch angle (0-90°) for the current speed and height, marking the peak, 45° and the current angle. Pass RangeCurve($angle, $speed, $height)."
+      },
+      "ProjectileMetrics": {
+        "type": "object",
+        "properties": {
+          "angle": {
+            "type": "number"
+          },
+          "speed": {
+            "type": "number"
+          },
+          "height": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "angle",
+          "speed",
+          "height"
+        ],
+        "additionalProperties": false,
+        "description": "projectile: computed range, flight time, peak height, best angle, angle gap and share of best range. Pass ProjectileMetrics($angle, $speed, $height). Always include it."
+      },
+      "ProjectileExplainer": {
+        "type": "object",
+        "properties": {
+          "angle": {
+            "type": "number"
+          },
+          "speed": {
+            "type": "number"
+          },
+          "height": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "angle",
+          "speed",
+          "height"
+        ],
+        "additionalProperties": false,
+        "description": "projectile: computed plain-language explanation of why the best angle is what it is. Pass ProjectileExplainer($angle, $speed, $height)."
+      }
+    }
+  },
+  "id": "counterlab"
+}

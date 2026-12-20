@@ -1,0 +1,143 @@
+"use client";
+import { useLabData } from "../context";
+import { FAMILY_INFO } from "../families";
+import { fmtTime } from "./format";
+
+export function SourceCardView() {
+  const data = useLabData();
+  if (!data) return null;
+  const { source } = data;
+  const retrieved = source.traces.find((t) => t.retrievedAt)?.retrievedAt;
+  return (
+    <aside className="cl-source" aria-label="Source">
+      <div className="cl-source-main">
+        {source.thumbnailUrl ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img className="cl-thumb" src={source.thumbnailUrl} alt="" width={120} height={68} />
+        ) : null}
+        <div>
+          <span className="cl-eyebrow">Source video</span>
+          <a className="cl-source-title" href={source.url} target="_blank" rel="noopener noreferrer">
+            {source.title}
+          </a>
+          <span className="cl-muted">
+            {source.channel}
+            {source.durationSeconds ? ` · ${fmtTime(source.durationSeconds * 1000)}` : ""}
+          </span>
+        </div>
+      </div>
+      <ul className="cl-prov">
+        <li>
+          <span className={"cl-pill " + (source.captions === "retrieved" ? "is-ok" : "is-off")}>
+            Captions {source.captions === "retrieved" ? `retrieved${source.captionLanguage ? ` (${source.captionLanguage})` : ""}` : "unavailable"}
+          </span>
+        </li>
+        <li>
+          <span className={"cl-pill " + (source.comments === "retrieved" ? "is-ok" : "is-off")}>
+            Comments {source.comments === "retrieved" ? `retrieved (top ${source.commentCount})` : "unavailable"}
+          </span>
+        </li>
+        {retrieved ? (
+          <li className="cl-muted">
+            Retrieved via Monid ·{" "}
+            <time dateTime={retrieved}>{new Date(retrieved).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })}</time>
+          </li>
+        ) : null}
+      </ul>
+    </aside>
+  );
+}
+
+export function ClaimCardView({ label }: { label?: string }) {
+  const data = useLabData();
+  if (!data) return null;
+  const { spec, source } = data;
+  const ev = spec.evidence;
+  const at = ev?.startMs !== undefined ? Math.floor(ev.startMs / 1000) : undefined;
+  return (
+    <section className="cl-claim" aria-label="Claim under test">
+      <span className="cl-eyebrow">{label || "Claim under test"}</span>
+      <p className="cl-claim-text">{spec.claim}</p>
+      <p className="cl-claim-meta">
+        {spec.claimOrigin === "user" ? (
+          <span className="cl-pill is-user">Provided by you</span>
+        ) : (
+          <span className="cl-pill is-extracted">Paraphrased from the video by the model</span>
+        )}
+        {ev ? (
+          <>
+            {" "}
+            Transcript excerpt
+            {at !== undefined ? (
+              <>
+                {" at "}
+                <a href={`https://www.youtube.com/watch?v=${source.videoId}&t=${at}s`} target="_blank" rel="noopener noreferrer">
+                  {fmtTime(ev.startMs!)}
+                </a>
+              </>
+            ) : null}
+            : <q className="cl-quote">{ev.quote}</q>
+          </>
+        ) : null}
+      </p>
+    </section>
+  );
+}
+
+export function AssumptionsView({ state }: { state: unknown }) {
+  const data = useLabData();
+  if (!data) return null;
+  const info = FAMILY_INFO[data.spec.family];
+  const broken = data.spec.family === "monty_hall" ? state === "random" : Number(state) > 0;
+  return (
+    <div className="cl-assume">
+      <span className="cl-eyebrow">Model assumptions</span>
+      <ol>
+        {info.assumptions.map((a) => {
+          const off = a.variable && broken;
+          return (
+            <li key={a.id} className={(a.variable ? "is-variable" : "") + (off ? " is-off" : "")}>
+              <span className="cl-assume-text">{a.text}</span>
+              {a.variable ? (
+                <span className={"cl-pill " + (off ? "is-warn" : "is-ok")}>{off ? "changed by you" : "holds · you can change this"}</span>
+              ) : null}
+            </li>
+          );
+        })}
+      </ol>
+    </div>
+  );
+}
+
+export function ViewerQuestionsView({ title }: { title?: string }) {
+  const data = useLabData();
+  const qs = data?.spec.viewerQuestions ?? [];
+  if (!qs.length) return null;
+  return (
+    <section className="cl-viewers" aria-label="Viewer questions">
+      <span className="cl-eyebrow">{title || "What viewers asked"}</span>
+      <ul>
+        {qs.map((q, i) => (
+          <li key={i}>
+            <span>{q.paraphrase}</span>{" "}
+            <a href={q.commentUrl} target="_blank" rel="noopener noreferrer" className="cl-muted">
+              original comment ↗
+            </a>
+          </li>
+        ))}
+      </ul>
+      <p className="cl-footnote">Paraphrased from retrieved top comments. Comments are questions, not evidence; likes don't make them true.</p>
+    </section>
+  );
+}
+
+export function LimitsView() {
+  const data = useLabData();
+  if (!data) return null;
+  return (
+    <section className="cl-limits" aria-label="What this does not establish">
+      <span className="cl-eyebrow">What this does not establish</span>
+      <p>{FAMILY_INFO[data.spec.family].limits}</p>
+    </section>
+  );
+}
