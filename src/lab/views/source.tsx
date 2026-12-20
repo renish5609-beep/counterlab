@@ -13,7 +13,7 @@ export function SourceCardView() {
       <div className="cl-source-main">
         {source.thumbnailUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img className="cl-thumb" src={source.thumbnailUrl} alt="" width={120} height={68} />
+          <img className="cl-thumb" src={source.thumbnailUrl} alt="" width={120} height={68} onError={(e) => (e.currentTarget.style.display = "none")} />
         ) : null}
         <div>
           <span className="cl-eyebrow">Source video</span>
@@ -126,7 +126,7 @@ export function ViewerQuestionsView({ title }: { title?: string }) {
           </li>
         ))}
       </ul>
-      <p className="cl-footnote">Paraphrased from retrieved top comments. Comments are questions, not evidence; likes don't make them true.</p>
+      <p className="cl-footnote">Paraphrased from retrieved top comments. Comments are questions, not evidence; likes don&apos;t make them true.</p>
     </section>
   );
 }

@@ -1,5 +1,6 @@
 "use client";
 import { Renderer } from "@openuidev/react-lang";
+import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { LabDataContext } from "@/lab/context";
 import { library } from "@/lab/library";
@@ -163,14 +164,14 @@ export function Bench() {
   return (
     <div className="cl-app">
       <header className="cl-top">
-        <a href="/" className="cl-brand" aria-label="CounterLab home">
+        <Link href="/" className="cl-brand" aria-label="CounterLab home">
           <svg viewBox="0 0 32 32" width="28" height="28" aria-hidden>
             <rect width="32" height="32" rx="7" fill="currentColor" />
             <path d="M11 7h10M13 7v7l-5 9a2 2 0 0 0 1.8 3h12.4a2 2 0 0 0 1.8-3l-5-9V7" fill="none" stroke="var(--cl-paper)" strokeWidth="2" strokeLinejoin="round" />
             <path d="M10.5 20h11" stroke="var(--cl-gold)" strokeWidth="2" />
           </svg>
           CounterLab
-        </a>
+        </Link>
         <span className="cl-top-note">Monid retrieves · OpenUI composes · your browser computes</span>
       </header>
 

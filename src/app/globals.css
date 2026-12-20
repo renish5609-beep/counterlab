@@ -17,7 +17,6 @@
   --cl-focus: #2f5fd0;
   --cl-radius: 14px;
   --cl-shadow: 0 1px 0 rgba(29, 27, 22, 0.04), 0 8px 24px -12px rgba(29, 27, 22, 0.18);
-  --font-body: var(--font-sans), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 
 *,
@@ -34,7 +33,7 @@ html {
 body {
   background: var(--cl-paper);
   color: var(--cl-ink);
-  font-family: var(--font-body);
+  font-family: var(--font-sans), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   font-size: 16px;
   line-height: 1.55;
   -webkit-font-smoothing: antialiased;
@@ -609,7 +608,7 @@ textarea {
   padding: 4px 0 4px 14px;
 }
 .cl-question .cl-eyebrow {
-  font-family: var(--font-body);
+  font-family: var(--font-sans), system-ui, sans-serif;
 }
 .cl-note {
   font-size: 14.5px;
@@ -1339,6 +1338,12 @@ textarea {
   }
   .cl-doors {
     gap: 8px;
+  }
+  .cl-question {
+    font-size: 19px;
+  }
+  .cl-claim-text {
+    font-size: 18px;
   }
   .cl-door-name {
     font-size: 24px;

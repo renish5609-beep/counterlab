@@ -46,8 +46,20 @@ export function SliderView(props: {
   value: number;
   onChange: (v: number) => void;
   disabled?: boolean;
+  scale?: "linear" | "log";
 }) {
   const id = useId();
+  const log = props.scale === "log" && props.min > 0;
+  const lmin = Math.log10(Math.max(props.min, 1e-9));
+  const lmax = Math.log10(Math.max(props.max, props.min + 1e-9));
+  const toPos = (v: number) => (log ? ((Math.log10(Math.max(v, props.min)) - lmin) / (lmax - lmin)) * 1000 : v);
+  const fromPos = (p: number) => {
+    if (!log) return p;
+    const raw = 10 ** (lmin + (p / 1000) * (lmax - lmin));
+    const step = props.step > 0 ? props.step : 1;
+    const mag = 10 ** Math.max(0, Math.floor(Math.log10(raw)) - 1);
+    return Math.round(raw / Math.max(step, mag)) * Math.max(step, mag);
+  };
   const clamp = (v: number) => Math.min(props.max, Math.max(props.min, v));
   return (
     <div className="cl-slider">
@@ -75,16 +87,18 @@ export function SliderView(props: {
       <input
         id={id}
         type="range"
-        min={props.min}
-        max={props.max}
-        step={props.step}
-        value={props.value}
+        min={log ? 0 : props.min}
+        max={log ? 1000 : props.max}
+        step={log ? 1 : props.step}
+        value={toPos(props.value)}
+        aria-valuetext={`${props.value}${props.unit ? " " + props.unit : ""}`}
         disabled={props.disabled}
-        onChange={(e) => props.onChange(clamp(Number(e.target.value)))}
+        onChange={(e) => props.onChange(clamp(fromPos(Number(e.target.value))))}
       />
       <div className="cl-slider-scale" aria-hidden>
-        <span>{props.min}</span>
-        <span>{props.max}</span>
+        <span>{props.min.toLocaleString("en-US")}</span>
+        {log ? <span>log scale</span> : null}
+        <span>{props.max.toLocaleString("en-US")}</span>
       </div>
     </div>
   );

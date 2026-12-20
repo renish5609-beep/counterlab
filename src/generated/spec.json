@@ -50,8 +50,8 @@
       "description": "Segmented radio buttons bound to a string $variable. Use for the monty_hall host protocol with Choice values exactly \"knowing\" and \"random\"."
     },
     "Slider": {
-      "signature": "Slider(label: string, min: number, max: number, step: number, unit?: string, value?: $binding<number>)",
-      "description": "Labelled range slider with a number box, bound to a numeric $variable. min/max/step are numbers; unit is a short suffix such as \"°\", \"m/s\", \"m\" or \"games\". Stay within the variable's allowed range."
+      "signature": "Slider(label: string, min: number, max: number, step: number, unit?: string, value?: $binding<number>, scale?: \"linear\" | \"log\")",
+      "description": "Labelled range slider with a number box, bound to a numeric $variable. min/max/step are numbers; unit is a short suffix such as \"°\", \"m/s\", \"m\" or \"games\". scale \"log\" suits counts spanning orders of magnitude (use it for $trials); default \"linear\". Stay within the variable's allowed range."
     },
     "SeedControl": {
       "signature": "SeedControl(value?: $binding<number>)",
@@ -651,6 +651,13 @@
           },
           "value": {
             "type": "number"
+          },
+          "scale": {
+            "type": "string",
+            "enum": [
+              "linear",
+              "log"
+            ]
           }
         },
         "required": [
@@ -660,7 +667,7 @@
           "step"
         ],
         "additionalProperties": false,
-        "description": "Labelled range slider with a number box, bound to a numeric $variable. min/max/step are numbers; unit is a short suffix such as \"°\", \"m/s\", \"m\" or \"games\". Stay within the variable's allowed range."
+        "description": "Labelled range slider with a number box, bound to a numeric $variable. min/max/step are numbers; unit is a short suffix such as \"°\", \"m/s\", \"m\" or \"games\". scale \"log\" suits counts spanning orders of magnitude (use it for $trials); default \"linear\". Stay within the variable's allowed range."
       },
       "SeedControl": {
         "type": "object",

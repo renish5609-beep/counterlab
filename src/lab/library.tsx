@@ -98,7 +98,7 @@ const ChoiceGroup = defineComponent({
     options: z.array(Choice.ref),
     value: reactive(z.string().optional()),
   }),
-  component: ({ props }) => {
+  component: function ChoiceGroupImpl({ props }) {
     const field = useStateField("choice", props.value);
     const streaming = useIsStreaming();
     const opts = (props.options ?? [])
@@ -119,7 +119,7 @@ const ChoiceGroup = defineComponent({
 const Slider = defineComponent({
   name: "Slider",
   description:
-    "Labelled range slider with a number box, bound to a numeric $variable. min/max/step are numbers; unit is a short suffix such as \"°\", \"m/s\", \"m\" or \"games\". Stay within the variable's allowed range.",
+    "Labelled range slider with a number box, bound to a numeric $variable. min/max/step are numbers; unit is a short suffix such as \"°\", \"m/s\", \"m\" or \"games\". scale \"log\" suits counts spanning orders of magnitude (use it for $trials); default \"linear\". Stay within the variable's allowed range.",
   props: z.object({
     label: z.string(),
     min: z.number(),
@@ -127,8 +127,9 @@ const Slider = defineComponent({
     step: z.number(),
     unit: z.string().optional(),
     value: reactive(z.number().optional()),
+    scale: z.enum(["linear", "log"]).optional(),
   }),
-  component: ({ props }) => {
+  component: function SliderImpl({ props }) {
     const field = useStateField("slider", props.value);
     const streaming = useIsStreaming();
     const min = Number.isFinite(props.min) ? props.min : 0;
@@ -145,6 +146,7 @@ const Slider = defineComponent({
         value={value}
         onChange={(v) => field.setValue(v)}
         disabled={streaming}
+        scale={props.scale}
       />
     );
   },
@@ -154,7 +156,7 @@ const SeedControl = defineComponent({
   name: "SeedControl",
   description: "Shows the random seed bound to $seed with a 'New sample' button that picks the next seed deterministically. Use for monty_hall.",
   props: z.object({ value: reactive(z.number().optional()) }),
-  component: ({ props }) => {
+  component: function SeedControlImpl({ props }) {
     const field = useStateField("seed", props.value);
     const streaming = useIsStreaming();
     const seed = Number.isFinite(Number(field.value)) ? Number(field.value) : 42;
@@ -180,7 +182,7 @@ const ActionButton = defineComponent({
   description:
     "A button that runs an action, e.g. reset every $variable to its declared default with @Reset($a, $b, $c), or apply a preset with Action([@Set($a, v), ...]).",
   props: z.object({ label: z.string(), action: action().optional(), variant: z.enum(["primary", "ghost"]).optional() }),
-  component: ({ props }) => {
+  component: function ActionButtonImpl({ props }) {
     const trigger = useTriggerAction();
     const streaming = useIsStreaming();
     return (
