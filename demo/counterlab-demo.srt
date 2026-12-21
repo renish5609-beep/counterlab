@@ -1,143 +1,143 @@
 1
-00:00:00,300 --> 00:00:01,174
+00:00:00,300 --> 00:00:01,351
 This is CounterLab.
 
 2
-00:00:01,194 --> 00:00:05,354
+00:00:01,729 --> 00:00:05,833
 Science videos on YouTube often state a rule, like always switching doors in the Monty Hall problem.
 
 3
-00:00:05,374 --> 00:00:08,210
+00:00:06,141 --> 00:00:09,038
 But that rule depends on assumptions the video doesn't really test.
 
 4
-00:00:08,230 --> 00:00:13,225
+00:00:09,358 --> 00:00:13,985
 CounterLab finds the claim and its assumptions, and builds a lab where you can change one and see what happens.
 
 5
-00:00:13,823 --> 00:00:14,720
+00:00:15,057 --> 00:00:16,213
 Here's a real build.
 
 6
-00:00:14,740 --> 00:00:18,063
+00:00:16,730 --> 00:00:20,033
 I'll paste a video on the Monty Hall problem, and click Build the lab.
 
 7
-00:00:18,741 --> 00:00:21,925
+00:00:21,023 --> 00:00:24,350
 First, Monid fetches the video's details, captions, and top comments.
 
 8
-00:00:21,945 --> 00:00:25,710
+00:00:24,634 --> 00:00:28,832
 Then a model pins down the claim, and its quote is checked word for word against the captions.
 
 9
-00:00:25,730 --> 00:00:28,322
+00:00:29,430 --> 00:00:32,908
 Last, OpenUI generates the interface for this claim.
 
 10
-00:00:31,779 --> 00:00:32,525
+00:00:36,313 --> 00:00:37,225
 Quick background.
 
 11
-00:00:32,545 --> 00:00:33,837
+00:00:37,498 --> 00:00:39,234
 There are three doors and one car.
 
 12
-00:00:33,857 --> 00:00:36,728
+00:00:39,705 --> 00:00:43,205
 You pick a door, the host opens another one to show a goat, and you can switch.
 
 13
-00:00:36,748 --> 00:00:39,049
+00:00:43,722 --> 00:00:46,144
 This grid shows all six equally likely games.
 
 14
-00:00:39,174 --> 00:00:40,187
+00:00:46,464 --> 00:00:47,875
 Switching wins four of them.
 
 15
-00:00:40,207 --> 00:00:41,871
+00:00:48,252 --> 00:00:51,033
 So, two thirds, just like the video says.
 
 16
-00:00:41,891 --> 00:00:44,030
+00:00:51,504 --> 00:00:53,728
 But that relies on the host knowing where the car is.
 
 17
-00:00:44,050 --> 00:00:44,762
+00:00:54,001 --> 00:00:54,982
 So I'll change that.
 
 18
-00:00:44,782 --> 00:00:46,050
+00:00:55,267 --> 00:00:56,864
 The host just guesses.
 
 19
-00:00:46,749 --> 00:00:48,262
+00:00:57,863 --> 00:00:59,286
 Look at the two outlined games.
 
 20
-00:00:48,282 --> 00:00:51,547
+00:00:59,582 --> 00:01:03,199
 A guessing host sometimes opens the car's door, so those games get thrown out.
 
 21
-00:00:51,567 --> 00:00:53,207
+00:01:03,495 --> 00:01:05,185
 Switching now wins two of four.
 
 22
-00:00:53,227 --> 00:00:54,067
+00:01:05,458 --> 00:01:06,428
 That's one half.
 
 23
-00:00:54,087 --> 00:00:56,283
+00:01:06,713 --> 00:01:08,844
 So the claim only holds if the host knows.
 
 24
-00:00:59,465 --> 00:01:02,858
+00:01:12,340 --> 00:01:15,760
 A simulation of a thousand games agrees, and shows how many were thrown out.
 
 25
-00:01:02,878 --> 00:01:04,391
+00:01:16,358 --> 00:01:18,280
 These controls never call the AI.
 
 26
-00:01:04,411 --> 00:01:06,027
+00:01:18,588 --> 00:01:20,277
 The math runs right in your browser.
 
 27
-00:01:09,114 --> 00:01:14,318
+00:01:23,622 --> 00:01:28,969
 Down here, the claim and each assumption show the exact caption line and a timestamp, so you can check them in the video.
 
 28
-00:01:14,397 --> 00:01:16,466
+00:01:29,486 --> 00:01:31,431
 And these are real questions from the comments.
 
 29
-00:01:22,480 --> 00:01:27,231
+00:01:37,661 --> 00:01:42,787
 The evidence trail lists each Monid call, with its run ID, timing, and cost, which was zero.
 
 30
-00:01:31,901 --> 00:01:35,584
+00:01:47,786 --> 00:01:51,287
 And this is the OpenUI Lang that the model generated to build this page.
 
 31
-00:01:40,270 --> 00:01:41,794
+00:01:56,317 --> 00:01:57,821
 There's a second topic, too.
 
 32
-00:01:41,837 --> 00:01:46,531
+00:01:58,094 --> 00:02:02,350
 This is a saved run of a Flipping Physics video, which says forty-five degrees throws the farthest.
 
 33
-00:01:46,551 --> 00:01:49,178
+00:02:02,646 --> 00:02:05,148
 That's only true when you launch and land at the same height.
 
 34
-00:01:49,198 --> 00:01:53,659
+00:02:05,665 --> 00:02:09,770
 If I raise the launch point to thirty meters, the best angle drops to about thirty-two degrees.
 
 35
-00:01:59,346 --> 00:02:02,902
+00:02:16,003 --> 00:02:19,957
 Videos on other topics get a clear not-supported message, instead of a made-up lab.
 
 36
-00:02:02,922 --> 00:02:04,701
+00:02:20,299 --> 00:02:22,001
 The link to try it is on screen.
