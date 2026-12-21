@@ -1954,3 +1954,50 @@ dd.cl-metric-hint {
 .cl-pill.is-default { background: #efece6; color: #4a4740; border: 1px dashed #b9b3a8; }
 .cl-genbar-main.is-recorded { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; color: #4a3a12; }
 .cl-btn-sm { padding: 0.3rem 0.75rem; font-size: 0.85rem; min-height: 32px; }
+
+/* ---- Lab-notebook touches ---------------------------------------------- */
+/* Faint paper grain, drawn with an SVG noise filter (no image request). */
+body {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .3 0 0 0 0 .25 0 0 0 0 .15 0 0 0 .07 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+/* A pen underline under the headline's second line. */
+.cl-hero h1 em {
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 14' preserveAspectRatio='none'%3E%3Cpath d='M3 9 C 60 3, 110 12, 165 7 S 255 4, 297 8' fill='none' stroke='%23e0a43a' stroke-width='3.2' stroke-linecap='round'/%3E%3C/svg%3E")
+    no-repeat left 100% / 100% 0.28em;
+  padding-bottom: 0.12em;
+}
+.cl-hero.is-compact h1 em { background: none; }
+/* Handwritten margin note next to the sample buttons. */
+.cl-scribble {
+  font-family: var(--font-hand), "Comic Sans MS", cursive;
+  font-size: 21px;
+  line-height: 1;
+  color: var(--cl-stay);
+  transform: rotate(-3deg) translateY(1px);
+  display: inline-block;
+  margin-left: 4px;
+  white-space: nowrap;
+}
+@media (max-width: 720px) { .cl-scribble { display: none; } }
+/* Step numbers look jotted, not typeset. */
+.cl-how-num {
+  font-family: var(--font-hand), cursive;
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--cl-gold);
+  display: inline-block;
+  transform: rotate(-4deg);
+}
+/* A highlighter swipe behind the claim's label. */
+.cl-claim > .cl-eyebrow {
+  background: linear-gradient(100deg, transparent 0 2%, rgba(224, 164, 58, 0.38) 3% 96%, transparent 98%) no-repeat 0 60% / 100% 70%;
+  padding: 0 6px;
+  margin-left: -6px;
+}
+/* A struck assumption gets a pen scratch, not a typeset line. */
+.cl-assume li.is-off .cl-assume-text {
+  text-decoration: line-through var(--cl-x);
+  text-decoration-thickness: 2px;
+  color: var(--cl-muted);
+}

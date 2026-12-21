@@ -152,7 +152,7 @@ export function ViewerQuestionsView({ title }: { title?: string }) {
           </li>
         ))}
       </ul>
-      <p className="cl-footnote">Paraphrased from retrieved top comments. Comments are questions, not evidence; likes don&apos;t make them true.</p>
+      <p className="cl-footnote">Paraphrased from the video&apos;s top comments. These are things people asked, and a pile of likes doesn&apos;t make one right.</p>
     </section>
   );
 }

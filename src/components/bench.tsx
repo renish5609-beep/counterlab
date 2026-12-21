@@ -297,8 +297,8 @@ export function Bench() {
             <em>Watch the claim break.</em>
           </h1>
           <p className="cl-hero-sub">
-            Paste an explainer video. CounterLab finds its claim and the assumptions it rests on, then builds a lab where you can
-            change one of them.
+            Paste a science explainer from YouTube. CounterLab pulls out what it claims and what that claim quietly assumes, then
+            hands you a lab where you can change the assumption yourself.
           </p>
 
           <form className="cl-form" onSubmit={onSubmit}>
@@ -329,7 +329,7 @@ export function Bench() {
             </div>
             <div className="cl-form-extra">
               <span className="cl-samples">
-                <span className="cl-muted">Try</span>
+                <span className="cl-muted">Or open one</span>
                 {SAMPLES.map((s) => (
                   <button
                     key={s.url}
@@ -345,6 +345,11 @@ export function Bench() {
                     {s.label} <span>· {s.sub}</span>
                   </button>
                 ))}
+                {!started ? (
+                  <span className="cl-scribble" aria-hidden>
+                    ← saved runs, open in a blink
+                  </span>
+                ) : null}
               </span>
               <button
                 type="button"
@@ -372,7 +377,7 @@ export function Bench() {
               </div>
             ) : null}
           </form>
-          {!started ? <p className="cl-scope">Works today for the Monty Hall problem and ideal projectile range.</p> : null}
+          {!started ? <p className="cl-scope">Two topics so far: the Monty Hall problem and projectile range. Other videos get a polite no instead of a made-up lab.</p> : null}
         </section>
 
         <div ref={resultsRef} className="cl-results-anchor" />
@@ -510,7 +515,7 @@ export function Bench() {
       </main>
       <footer className="cl-foot">
         <span>CounterLab · Burn the Chat 2026</span>
-        <span className="cl-muted">A lab tests a stated model. It is not a verdict on a video or its creator.</span>
+        <span className="cl-muted">A lab checks the math under the stated assumptions. It doesn&apos;t grade the video or the person who made it.</span>
       </footer>
     </div>
   );
@@ -655,7 +660,7 @@ function EvidenceTrail({
                 <code>{meta.model}</code>
                 {timings.build !== undefined ? ` · ${secs(timings.build)}` : ""}.
               </li>
-              <li>Every number in the lab is computed in your browser by deterministic kernels. Controls make no further requests.</li>
+              <li>The model never writes a number. Results come from fixed, tested code in your browser, and moving a control sends no request.</li>
             </ul>
             {program ? (
               <details className="cl-inspector">
@@ -676,17 +681,17 @@ function HowItWorks() {
       <div>
         <span className="cl-how-num">01</span>
         <h2>Retrieve</h2>
-        <p>Monid fetches the video&apos;s details, captions and top comments. Missing sources stay missing.</p>
+        <p>Monid fetches the video&apos;s details, captions and top comments. If a video has no captions, CounterLab says so instead of guessing.</p>
       </div>
       <div>
         <span className="cl-how-num">02</span>
         <h2>Pin down</h2>
-        <p>The claim and each assumption are tied to caption excerpts that are checked word for word, with timestamps.</p>
+        <p>The claim and each assumption get a caption excerpt, checked word for word, with a link to the second it was said.</p>
       </div>
       <div>
         <span className="cl-how-num">03</span>
         <h2>Experiment</h2>
-        <p>OpenUI composes a lab for this claim. Every number is computed in your browser, so controls respond instantly.</p>
+        <p>OpenUI lays out a lab for this claim. The math runs in your browser, so a slider never waits on a model.</p>
       </div>
     </section>
   );

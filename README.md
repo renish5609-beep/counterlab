@@ -1,8 +1,8 @@
 # CounterLab
 
-**Turn a claim into an experiment, not a chat answer.**
+**Change one assumption. Watch the claim break.**
 
-Paste a public educational YouTube video. CounterLab retrieves the video's metadata, captions and top comments through **Monid**, pins down the testable claim and the assumptions underneath it, and **OpenUI** generates an interactive experiment workspace for that claim. Change an assumption and the result is recomputed instantly in your browser by validated, deterministic code. No model call happens when you move a control, and the model never writes a number.
+Science videos state rules like "always switch doors" or "45° goes farthest" and skip the conditions those rules need. Paste one of those videos and CounterLab fetches its details, captions and top comments through **Monid**, finds the claim and the assumptions behind it, and has **OpenUI** build a lab around that claim. Change an assumption and the result updates in your browser from tested code. Moving a control never calls a model, and the model never writes a number.
 
 **Live demo:** https://counterlab-psi.vercel.app
 
@@ -13,7 +13,7 @@ Built for the [Burn the Chat](https://www.burnthechat.com/) buildathon (Applicat
 | Monty Hall host protocol | Switching wins 2/3, staying 1/3 | The host knows where the car is → the host opens an unpicked door at random | The six equally likely cases: the guessing host voids the two cases that were switch wins, so **4 of 6** becomes **2 of 4** (2/3 → 1/2). The seeded simulation agrees, with excluded games counted |
 | Ideal projectile range | 45° maximises range | Equal launch and landing height → launch from height *h* | The best angle drops below 45° to arctan(v / √(v² + 2gh)) |
 
-Any other source gets an honest "not supported" message. CounterLab doesn't try to model every topic.
+Any other video gets a "not supported" message instead of a made-up lab.
 
 ## How it works
 
@@ -44,7 +44,7 @@ YouTube URL ─▶ strict URL check, same-origin + rate limit
              ─▶ <Renderer> in the browser; controls bound to $variables; kernels recompute every number
 ```
 
-### Where Monid does real work
+### What Monid does here
 - `src/server/monid.ts` calls `POST https://api.monid.ai/v1/run` for three free **Simple Free Tools** endpoints, with the input shape `{ body: { video } }` re-checked against `POST /v1/inspect` on 2026-12-20, and `maxCost: 0` so a call can never be billed.
   - `/free/youtube/video`: title, channel, duration, thumbnail.
   - `/free/youtube/transcript`: timed caption segments. Used to verify the claim quote, to find **which model assumptions the video itself states** (with clickable timestamps), and to tell the generator which assumption is source-stated. The generator uses that to frame the lab ("the video states the host knows…").
@@ -53,7 +53,7 @@ YouTube URL ─▶ strict URL check, same-origin + rate limit
 - Anyone with the workspace key can confirm the run ids: `MONID_API_KEY=… node scripts/monid-verify.mjs <runId…>` (uses `GET /v1/runs/{id}`).
 - Cost controls: free endpoints, `maxCost: 0`, 6-hour cache (memory + `.next/cache`), in-flight dedupe, and a per-instance daily ceiling on live calls (`MONID_DAILY_LIVE_LIMIT`, default 120) below the free tier.
 
-### Where OpenUI does real work
+### What OpenUI does here
 - `src/lab/library.tsx` defines 24 components with `defineComponent`/`createLibrary`. Controls use `reactive()` + `useStateField`, so the model binds them to `$variables`. `CaseGrid` reads and writes `$protocol` itself, so flipping the host there also updates every other bound component.
 - `npm run generate` runs `openui generate` to produce `src/generated/spec.json`, passed to `generateSystemPrompt({ cloud: true, library, promptOptions })`.
 - `src/server/compose.ts` streams the program from OpenUI Gateway (`https://api.thesys.dev/v1`), whose Autofix repairs malformed output while it streams.

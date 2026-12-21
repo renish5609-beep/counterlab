@@ -1,7 +1,7 @@
 # CounterLab: Burn the Chat submission
 
 - **Project name:** CounterLab
-- **One-liner:** Open a video, turn its claim into a source-grounded interactive experiment, and see which assumptions make it true.
+- **One-liner:** Paste a science video, change one of the assumptions behind its claim, and see exactly when the claim stops holding.
 - **Track:** Application
 - **Bonus:** Best Use of Monid (opt in on the entry form)
 - **Public repo:** https://github.com/renish5609-beep/counterlab
@@ -9,7 +9,7 @@
 - **Demo video:** _add YouTube/Loom link (viewable without sign-in)_
 
 ## What it does (validated)
-CounterLab turns a public educational YouTube video into an experiment. Monid retrieves the video's metadata, timed captions and top comments. A model names the testable claim. CounterLab then ties the claim and **each model assumption** to verbatim caption excerpts with timestamps, or marks the assumption "not stated in the video". OpenUI generates a lab for that claim in OpenUI Lang: controls bound to `$variables`, and visuals that recompute through deterministic, unit-tested kernels. Moving a control never calls the model.
+CounterLab turns a public educational YouTube video into an experiment. Monid retrieves the video's metadata, timed captions and top comments. A model names the testable claim. CounterLab then ties the claim and **each model assumption** to verbatim caption excerpts with timestamps, or marks the assumption "not stated in the video". OpenUI generates a lab for that claim in OpenUI Lang, with controls bound to `$variables` and charts that recompute from unit-tested code. Moving a control never calls the model.
 
 The flagship lab is **Monty Hall**. Its six-case view shows all six equally likely cases. Flipping the host from "knows" to "guesses" voids exactly the two cases that were switch wins, so 4 of 6 becomes 2 of 4 (2/3 → 1/2), next to a seeded simulation with excluded games counted. The second lab is **ideal projectile range**: the 45° optimum falls to arctan(v/√(v²+2gh)) from a height, plotted at true scale. Other sources get an explicit "not supported".
 
@@ -45,8 +45,8 @@ See README → Limitations. Nebius was not used: no credentials were available, 
 ## Checklist
 - [x] Repo builds from a fresh install (`npm ci && npm run verify`)
 - [x] No secrets committed (`.env*` ignored, `.env.example` has names only)
-- [x] Monid retrieval genuinely made, with provenance shown
-- [x] Real model output in OpenUI Lang, rendered by the official Renderer; reactive controls drive deterministic computations
+- [x] Live Monid retrieval, with run ids and cost shown in the app
+- [x] Real model output in OpenUI Lang, rendered by the official Renderer; controls drive tested calculations in the browser
 - [x] Monty Hall exact and sampled results verified (unit tests + browser)
 - [x] Second lab (projectile) with a different generated layout
 - [x] Six-case Monty Hall view: 4 of 6 → 2 of 4, reversible, keyboard-operable
@@ -61,4 +61,8 @@ See README → Limitations. Nebius was not used: no credentials were available, 
 - [ ] Confirm the entry shows as accepted
 
 ## Suggested social post (edit before posting)
-> Built CounterLab for Burn the Chat: paste an educational video, and it turns the claim into an interactive experiment where you change the assumptions and watch the result. OpenUI generates the workspace; Monid retrieves the source. [entry link] @openuidev
+> Science videos love a clean rule. "Always switch doors." "45° goes farthest." Both are true, until one quiet assumption changes.
+>
+> For Burn the Chat I built CounterLab: paste the video, and it pulls the claim and its assumptions straight from the captions, then builds a lab where you flip one. Monid fetches the source, @openuidev generates the lab. Monty Hall drops from 2/3 to 1/2 the moment the host stops knowing where the car is.
+>
+> [entry link]
