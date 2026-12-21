@@ -1,127 +1,143 @@
 1
-00:00:00,300 --> 00:00:01,847
-Science videos love clean rules.
+00:00:00,300 --> 00:00:01,174
+This is CounterLab.
 
 2
-00:00:01,867 --> 00:00:03,039
-Always switch doors.
+00:00:01,194 --> 00:00:05,354
+Science videos on YouTube often state a rule, like always switching doors in the Monty Hall problem.
 
 3
-00:00:03,063 --> 00:00:04,727
-Forty-five degrees goes farthest.
+00:00:05,374 --> 00:00:08,210
+But that rule depends on assumptions the video doesn't really test.
 
 4
-00:00:04,747 --> 00:00:06,534
-But every rule rests on assumptions.
+00:00:08,230 --> 00:00:13,225
+CounterLab finds the claim and its assumptions, and builds a lab where you can change one and see what happens.
 
 5
-00:00:06,593 --> 00:00:12,664
-CounterLab turns a video into a lab where you change one of those assumptions yourself, and see exactly when the claim stops holding.
+00:00:13,823 --> 00:00:14,720
+Here's a real build.
 
 6
-00:00:13,263 --> 00:00:14,973
-Here's Numberphile's Monty Hall video.
+00:00:14,740 --> 00:00:18,063
+I'll paste a video on the Monty Hall problem, and click Build the lab.
 
 7
-00:00:14,993 --> 00:00:17,593
-I'll paste the link and build the lab, live.
+00:00:18,741 --> 00:00:21,925
+First, Monid fetches the video's details, captions, and top comments.
 
 8
-00:00:18,333 --> 00:00:21,966
-Monid pulls the video's details, its captions, and its top comments.
+00:00:21,945 --> 00:00:25,710
+Then a model pins down the claim, and its quote is checked word for word against the captions.
 
 9
-00:00:21,990 --> 00:00:26,076
-A model pins down the claim, and checks it word for word against the captions.
+00:00:25,730 --> 00:00:28,322
+Last, OpenUI generates the interface for this claim.
 
 10
-00:00:26,170 --> 00:00:28,282
-Then OpenUI composes the lab.
+00:00:31,779 --> 00:00:32,525
+Quick background.
 
 11
-00:00:29,787 --> 00:00:32,224
-These are the six equally likely games.
+00:00:32,545 --> 00:00:33,837
+There are three doors and one car.
 
 12
-00:00:32,318 --> 00:00:33,540
-Switching wins four of them.
+00:00:33,857 --> 00:00:36,728
+You pick a door, the host opens another one to show a goat, and you can switch.
 
 13
-00:00:33,560 --> 00:00:34,655
-That's two thirds.
+00:00:36,748 --> 00:00:39,049
+This grid shows all six equally likely games.
 
 14
-00:00:34,675 --> 00:00:36,114
-Now I'll change one assumption.
+00:00:39,174 --> 00:00:40,187
+Switching wins four of them.
 
 15
-00:00:36,138 --> 00:00:37,948
-The host doesn't know where the car is.
+00:00:40,207 --> 00:00:41,871
+So, two thirds, just like the video says.
 
 16
-00:00:37,972 --> 00:00:39,271
-He just guesses.
+00:00:41,891 --> 00:00:44,030
+But that relies on the host knowing where the car is.
 
 17
-00:00:39,969 --> 00:00:42,956
-In the two games he used to steer, he now opens the car, so they don't count.
+00:00:44,050 --> 00:00:44,762
+So I'll change that.
 
 18
-00:00:42,976 --> 00:00:44,426
-Switching wins two of four.
+00:00:44,782 --> 00:00:46,050
+The host just guesses.
 
 19
-00:00:44,450 --> 00:00:45,878
-Exactly one half.
+00:00:46,749 --> 00:00:48,262
+Look at the two outlined games.
 
 20
-00:00:46,628 --> 00:00:49,530
-The seeded simulation agrees, and shows the games it threw out.
+00:00:48,282 --> 00:00:51,547
+A guessing host sometimes opens the car's door, so those games get thrown out.
 
 21
-00:00:49,821 --> 00:00:51,008
-None of this calls a model.
+00:00:51,567 --> 00:00:53,207
+Switching now wins two of four.
 
 22
-00:00:51,028 --> 00:00:54,116
-Every number comes from tested code, running in your browser.
+00:00:53,227 --> 00:00:54,067
+That's one half.
 
 23
-00:00:54,765 --> 00:00:58,723
-Below, the claim and each assumption link to the exact caption, and the second it was said.
+00:00:54,087 --> 00:00:56,283
+So the claim only holds if the host knows.
 
 24
-00:00:58,956 --> 00:01:00,999
-Viewer questions come from the top comments.
+00:00:59,465 --> 00:01:02,858
+A simulation of a thousand games agrees, and shows how many were thrown out.
 
 25
-00:01:01,736 --> 00:01:06,836
-The evidence trail lists every Monid call, with its run ID, its timing, and a cost of zero.
+00:01:02,878 --> 00:01:04,391
+These controls never call the AI.
 
 26
-00:01:06,856 --> 00:01:09,781
-And here's the exact OpenUI Lang the model generated.
+00:01:04,411 --> 00:01:06,027
+The math runs right in your browser.
 
 27
-00:01:11,230 --> 00:01:13,400
-A different claim gets a different lab.
+00:01:09,114 --> 00:01:14,318
+Down here, the claim and each assumption show the exact caption line and a timestamp, so you can check them in the video.
 
 28
-00:01:13,424 --> 00:01:15,548
-This is a saved run of Flipping Physics.
+00:01:14,397 --> 00:01:16,466
+And these are real questions from the comments.
 
 29
-00:01:15,607 --> 00:01:18,694
-Forty-five degrees is the best angle, but only on level ground.
+00:01:22,480 --> 00:01:27,231
+The evidence trail lists each Monid call, with its run ID, timing, and cost, which was zero.
 
 30
-00:01:18,753 --> 00:01:23,037
-Launch from thirty meters up, and the best angle drops to about thirty-two degrees.
+00:01:31,901 --> 00:01:35,584
+And this is the OpenUI Lang that the model generated to build this page.
 
 31
-00:01:23,788 --> 00:01:25,765
-CounterLab doesn't tell you a video is wrong.
+00:01:40,270 --> 00:01:41,794
+There's a second topic, too.
 
 32
-00:01:25,785 --> 00:01:28,118
-It shows you exactly when it stops being right.
+00:01:41,837 --> 00:01:46,531
+This is a saved run of a Flipping Physics video, which says forty-five degrees throws the farthest.
+
+33
+00:01:46,551 --> 00:01:49,178
+That's only true when you launch and land at the same height.
+
+34
+00:01:49,198 --> 00:01:53,659
+If I raise the launch point to thirty meters, the best angle drops to about thirty-two degrees.
+
+35
+00:01:59,346 --> 00:02:02,902
+Videos on other topics get a clear not-supported message, instead of a made-up lab.
+
+36
+00:02:02,922 --> 00:02:04,701
+The link to try it is on screen.
