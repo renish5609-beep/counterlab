@@ -2,6 +2,8 @@
 import { Renderer } from "@openuidev/react-lang";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
+import montyRun from "@/samples/monty_hall.json";
+import projectileRun from "@/samples/projectile.json";
 import { LabDataContext } from "@/lab/context";
 import { library } from "@/lab/library";
 import type { BuildEvent, ExperimentSpec, SourceInfo, ToolTrace } from "@/lab/types";
@@ -17,9 +19,22 @@ const STAGES: Array<{ key: StageKey; label: string; who: string }> = [
 
 const secs = (ms?: number | null) => (ms === undefined || ms === null ? "" : `${(ms / 1000).toFixed(1)} s`);
 
-const SAMPLES = [
-  { label: "Monty Hall", sub: "Numberphile", url: "https://www.youtube.com/watch?v=4Lb-6rxZxx0" },
-  { label: "Projectile range", sub: "Flipping Physics", url: "https://www.youtube.com/watch?v=kqSjeTZbiW0" },
+/** A real build, recorded from this app's own /api/build stream and replayed without any network call. */
+type Recorded = {
+  url: string;
+  recordedAt: string;
+  source: SourceInfo;
+  spec: ExperimentSpec;
+  program: string;
+  mode: "live" | "offline-fixture";
+  meta: { model: string; attempt: number; mode: "live" | "offline-fixture" };
+  timings: Partial<Record<StageKey, number>>;
+  totalMs?: number;
+};
+
+const SAMPLES: Array<{ label: string; sub: string; url: string; recorded: Recorded }> = [
+  { label: "Monty Hall", sub: "Numberphile", url: "https://www.youtube.com/watch?v=4Lb-6rxZxx0", recorded: montyRun as unknown as Recorded },
+  { label: "Projectile range", sub: "Flipping Physics", url: "https://www.youtube.com/watch?v=kqSjeTZbiW0", recorded: projectileRun as unknown as Recorded },
 ];
 
 const initialStages = (): Record<StageKey, StageState> => ({
@@ -37,7 +52,7 @@ export function Bench() {
   const [source, setSource] = useState<SourceInfo | null>(null);
   const [spec, setSpec] = useState<ExperimentSpec | null>(null);
   const [program, setProgram] = useState("");
-  const [streaming, setStreaming] = useState(false);
+  const [, setStreaming] = useState(false);
   const [meta, setMeta] = useState<{ model: string; attempt: number; mode: "live" | "offline-fixture"; note?: string } | null>(null);
   const [unsupported, setUnsupported] = useState<string | null>(null);
   const [error, setError] = useState<{ message: string; retryable: boolean } | null>(null);
@@ -46,6 +61,14 @@ export function Bench() {
   const [elapsed, setElapsed] = useState(0);
   const [timings, setTimings] = useState<Partial<Record<StageKey, number>>>({});
   const [totalMs, setTotalMs] = useState<number | null>(null);
+  // Set only by the server's "final" event, after the program passed validation.
+  const [final, setFinalState] = useState<"live" | "offline-fixture" | null>(null);
+  const finalRef = useRef<"live" | "offline-fixture" | null>(null);
+  const [recordedAt, setRecordedAt] = useState<string | null>(null);
+  const setFinal = (f: "live" | "offline-fixture" | null) => {
+    finalRef.current = f;
+    setFinalState(f);
+  };
   const abortRef = useRef<AbortController | null>(null);
   const runRef = useRef(0);
   const resultsRef = useRef<HTMLDivElement | null>(null);
@@ -73,6 +96,8 @@ export function Bench() {
       setSource(null);
       setSpec(null);
       setProgram("");
+      setFinal(null);
+      setRecordedAt(null);
       setMeta(null);
       setUnsupported(null);
       setError(null);
@@ -95,6 +120,8 @@ export function Bench() {
           return;
         }
         const reader = res.body.getReader();
+        let gotFinal = false;
+        let gotOutcome = false;
         const dec = new TextDecoder();
         let buf = "";
         for (;;) {
@@ -130,13 +157,21 @@ export function Bench() {
                 break;
               case "ui-reset":
                 setProgram("");
+                setFinal(null);
                 setRunKey((k) => k + 1);
                 break;
+              case "final":
+                gotFinal = true;
+                setProgram(ev.program);
+                setFinal(ev.mode);
+                break;
               case "unsupported":
+                gotOutcome = true;
                 setUnsupported(ev.reason);
                 if (ev.source) setSource(ev.source);
                 break;
               case "error":
+                gotOutcome = true;
                 setError({ message: ev.message, retryable: ev.retryable });
                 break;
               case "timing":
@@ -148,8 +183,19 @@ export function Bench() {
             }
           }
         }
+        // A stream that ends without a validated program must never look like a finished lab.
+        if (!gotFinal && !gotOutcome) {
+          setProgram("");
+          setStages((st) => {
+            const next = { ...st };
+            for (const k of Object.keys(next) as StageKey[]) if (next[k].status === "active") next[k] = { status: "error", detail: "stopped early" };
+            return next;
+          });
+          setError({ message: "The build stopped before the lab was finished and checked. Nothing partial is shown. Try again.", retryable: true });
+        }
       } catch (e) {
         if (stale()) return;
+        if (!finalRef.current) setProgram("");
         const timedOut = ac.signal.reason instanceof DOMException && ac.signal.reason.name === "TimeoutError";
         if (timedOut) setError({ message: "The build took too long and was stopped. The providers may be busy; try again.", retryable: true });
         else if ((e as Error).name !== "AbortError") setError({ message: "Connection lost while building. Try again.", retryable: true });
@@ -163,6 +209,27 @@ export function Bench() {
     },
     [],
   );
+
+  const loadRecorded = (r: Recorded) => {
+    runRef.current++;
+    abortRef.current?.abort();
+    setRunning(false);
+    setStreaming(false);
+    setError(null);
+    setUnsupported(null);
+    setStages({ retrieve: { status: "done" }, identify: { status: "done" }, build: { status: "done" } });
+    setSource({ ...r.source, traces: r.source.traces.map((t) => ({ ...t, mode: "recorded" as const })) });
+    setSpec(r.spec);
+    setMeta(r.meta);
+    setTimings(r.timings);
+    setTotalMs(r.totalMs ?? null);
+    setRecomputes(0);
+    setRunKey((k) => k + 1);
+    setProgram(r.program);
+    setFinal(r.mode);
+    setRecordedAt(r.recordedAt);
+    requestAnimationFrame(() => resultsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
+  };
 
   const onSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -180,6 +247,7 @@ export function Bench() {
       for (const k of Object.keys(next) as StageKey[]) if (next[k].status === "active") next[k] = { status: "error", detail: "cancelled" };
       return next;
     });
+    if (!finalRef.current) setProgram("");
     setError({ message: "Build cancelled.", retryable: true });
   };
 
@@ -192,6 +260,8 @@ export function Bench() {
     setSource(null);
     setSpec(null);
     setProgram("");
+    setFinal(null);
+    setRecordedAt(null);
     setMeta(null);
     setUnsupported(null);
     setError(null);
@@ -238,8 +308,9 @@ export function Bench() {
             <div className="cl-form-row">
               <input
                 id="cl-url"
-                type="url"
+                type="text"
                 inputMode="url"
+                spellCheck={false}
                 autoComplete="off"
                 placeholder="Paste a YouTube link"
                 value={url}
@@ -268,7 +339,7 @@ export function Bench() {
                     onClick={() => {
                       setUrl(s.url);
                       setShowClaim(false);
-                      void build(s.url, "");
+                      loadRecorded(s.recorded);
                     }}
                   >
                     {s.label} <span>· {s.sub}</span>
@@ -384,15 +455,22 @@ export function Bench() {
             {payload && program ? (
               <div className="cl-workspace">
                 <div className="cl-genbar">
-                  {meta?.mode === "offline-fixture" ? (
+                  {recordedAt ? (
+                    <span className="cl-genbar-main is-recorded">
+                      Recorded run · {fmtWhen(recordedAt)} · nothing fetched now
+                      <button type="button" className="cl-btn cl-btn-primary cl-btn-sm" onClick={() => void build(url || source?.url || "", "")}>
+                        Run it live
+                      </button>
+                    </span>
+                  ) : final === "offline-fixture" || (!final && meta?.mode === "offline-fixture") ? (
                     <span className="cl-genbar-main is-warn">Stored layout · live generation failed</span>
                   ) : (
                     <span className="cl-genbar-main">
-                      <span className={"cl-live-dot" + (streaming ? " is-on" : "")} aria-hidden />
-                      {streaming ? "OpenUI is composing this lab" : "Composed live by OpenUI"}
+                      <span className={"cl-live-dot" + (!final ? " is-on" : "")} aria-hidden />
+                      {final === "live" ? "Composed live by OpenUI · validated" : "OpenUI is composing this lab"}
                     </span>
                   )}
-                  {!streaming ? (
+                  {final ? (
                     <span className="cl-muted" aria-live="polite">
                       Controls run in your browser{recomputes > 0 ? ` · ${recomputes} update${recomputes === 1 ? "" : "s"}, 0 model calls` : ""}
                     </span>
@@ -404,13 +482,13 @@ export function Bench() {
                     key={runKey}
                     response={program}
                     library={library}
-                    isStreaming={streaming}
+                    isStreaming={!final}
                     onStateUpdate={() => {
-                      if (!streaming) setRecomputes((n) => n + 1);
+                      if (final) setRecomputes((n) => n + 1);
                     }}
                   />
                 </LabDataContext.Provider>
-                {!streaming ? <EvidenceTrail source={payload.source} spec={payload.spec} meta={meta} timings={timings} program={program} /> : null}
+                {final ? <EvidenceTrail source={payload.source} spec={payload.spec} meta={meta} timings={timings} program={program} recordedAt={recordedAt} /> : null}
                 <div className="cl-again">
                   <button type="button" className="cl-btn cl-btn-ghost" onClick={reset}>
                     New lab
@@ -465,11 +543,13 @@ function TraceRow({ t }: { t: ToolTrace }) {
         {t.note && t.status !== "ok" ? <span className="cl-trace-note">{t.note}</span> : null}
       </td>
       <td>
-        {t.mode === "live" ? "Live call" : "Cached"}
+        {t.mode === "live" ? "Live call" : t.mode === "recorded" ? "Recorded live call" : "Cached"}
         <span className="cl-trace-note">
           {t.mode === "live"
             ? `round trip ${secs(t.latencyMs)}${t.runMs !== undefined ? ` · Monid run ${secs(t.runMs)}` : ""}`
-            : `served ${fmtWhen(t.servedAt)}; no new call`}
+            : t.mode === "recorded"
+              ? `replayed from a saved run; no call made now`
+              : `served ${fmtWhen(t.servedAt)}; no new call`}
         </span>
       </td>
       <td>
@@ -490,7 +570,9 @@ function EvidenceTrail({
   meta,
   timings,
   program,
+  recordedAt,
 }: {
+  recordedAt?: string | null;
   source: SourceInfo;
   spec?: ExperimentSpec;
   meta?: { model: string; attempt: number; mode: "live" | "offline-fixture"; note?: string } | null;
@@ -499,6 +581,7 @@ function EvidenceTrail({
 }) {
   const live = source.traces.filter((t) => t.mode === "live").length;
   const cached = source.traces.filter((t) => t.mode === "cached").length;
+  const recorded = source.traces.filter((t) => t.mode === "recorded").length;
   return (
     <details className="cl-trail">
       <summary>
@@ -506,10 +589,17 @@ function EvidenceTrail({
         <span className="cl-muted">
           {source.traces.filter((t) => t.status === "ok").length} of {source.traces.length} Monid calls retrieved
           {live ? ` · ${live} live` : ""}
-          {cached ? ` · ${cached} cached` : ""} · cost {source.traces.every((t) => !t.cost || t.cost.value === 0) ? "0 USD" : "see table"}
+          {cached ? ` · ${cached} cached` : ""}
+          {recorded ? ` · ${recorded} recorded` : ""} · cost {source.traces.every((t) => !t.cost || t.cost.value === 0) ? "0 USD" : "see table"}
         </span>
       </summary>
       <div className="cl-trail-body">
+        {recordedAt ? (
+          <p className="cl-note">
+            This is a saved copy of a real build made on {fmtWhen(recordedAt)}: the Monid run ids, model analysis and OpenUI program below are from
+            that run. Nothing was fetched or generated just now. Use “Run it live” to repeat it.
+          </p>
+        ) : null}
         <h4>1 · Source retrieval through Monid</h4>
         <div className="cl-scroll">
           <table className="cl-table cl-trace">
@@ -545,7 +635,7 @@ function EvidenceTrail({
                 {spec.analysis?.ms ? ` (${secs(spec.analysis.ms)})` : ""}.
               </li>
               <li>
-                Claim {spec.claimOrigin === "user" ? "typed by you" : "paraphrased from the video by the model"}
+                Claim {spec.claimOrigin === "user" ? "typed by you" : spec.claimOrigin === "standard" ? "is the standard statement (the model named none)" : "paraphrased from the video by the model"}
                 {spec.evidence ? "; its supporting excerpt was found verbatim in the captions" : "; no verbatim supporting excerpt was confirmed"}.
               </li>
               <li>

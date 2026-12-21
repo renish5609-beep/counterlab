@@ -11,7 +11,8 @@ function useSim(protocol: unknown, trials: unknown, seed: unknown) {
 
 function Door({ i, t, phase }: { i: number; t: MontyTrial; phase: "pick" | "reveal" | "result" }) {
   const picked = t.pick === i;
-  const opened = t.opened === i;
+  // The host has not acted during the pick step: nothing may hint at which door he opens.
+  const opened = phase !== "pick" && t.opened === i;
   const showContents = phase === "result" || (phase === "reveal" && opened);
   const isCar = t.prize === i;
   const switchTarget = t.switchTo === i;
@@ -70,7 +71,8 @@ function GoatGlyph() {
 export function DoorStageView({ protocol, trials, seed }: { protocol: unknown; trials: unknown; seed: unknown }) {
   const sim = useSim(protocol, trials, seed);
   const [cursor, setCursor] = useState<number | null>(null);
-  const [phase, setPhase] = useState<"pick" | "reveal" | "result">("result");
+  // Start on step 1 so the first thing shown is an unplayed game, never an outcome.
+  const [phase, setPhase] = useState<"pick" | "reveal" | "result">("pick");
   const idx = cursor === null || cursor >= sim.recent.length ? sim.recent.length - 1 : cursor;
   const t = sim.recent[idx];
   if (!t) return null;
@@ -186,11 +188,17 @@ export function MontyResultsView({ protocol, trials, seed }: { protocol: unknown
                 <FractionText {...r.exact} /> <span className="cl-muted">= {pct(fractionValue(r.exact))}</span>
               </td>
               <td>
-                <strong className="cl-big">{pct(r.rate)}</strong>
-                <span className="cl-muted">
-                  {" "}
-                  {int(r.wins)} / {int(sim.goatRevealed)}
-                </span>
+                {sim.goatRevealed > 0 ? (
+                  <>
+                    <strong className="cl-big">{pct(r.rate)}</strong>
+                    <span className="cl-muted">
+                      {" "}
+                      {int(r.wins)} / {int(sim.goatRevealed)}
+                    </span>
+                  </>
+                ) : (
+                  <span className="cl-muted">No goat reveals in this sample</span>
+                )}
               </td>
             </tr>
           ))}

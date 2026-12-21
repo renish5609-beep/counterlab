@@ -1,5 +1,5 @@
 "use client";
-import { useId } from "react";
+import { useId, useState } from "react";
 
 export function ChoiceGroupView(props: {
   label: string;
@@ -61,6 +61,22 @@ export function SliderView(props: {
     return Math.round(raw / Math.max(step, mag)) * Math.max(step, mag);
   };
   const clamp = (v: number) => Math.min(props.max, Math.max(props.min, v));
+  const stepOf = props.step > 0 ? props.step : 1;
+  // Typed values commit on Enter or blur, snapped to the slider's step, so the box never shows a
+  // number different from the one the calculations use.
+  const snap = (v: number) => clamp(Number((Math.round(v / stepOf) * stepOf).toFixed(6)));
+  const [draft, setDraft] = useState<string | null>(null);
+  const commit = () => {
+    if (draft === null) return;
+    const v = Number(draft);
+    if (draft.trim() !== "" && Number.isFinite(v)) props.onChange(snap(v));
+    setDraft(null);
+  };
+  const logStep = (v: number, dir: 1 | -1) => {
+    const base = dir > 0 ? v : Math.max(props.min, v - 1);
+    const inc = Math.max(stepOf, 10 ** Math.max(0, Math.floor(Math.log10(Math.max(base, 1))) - 1));
+    return clamp(dir > 0 ? Math.floor(v / inc) * inc + inc : Math.ceil(v / inc) * inc - inc);
+  };
   return (
     <div className="cl-slider">
       <div className="cl-slider-head">
@@ -74,11 +90,13 @@ export function SliderView(props: {
             min={props.min}
             max={props.max}
             step={props.step}
-            value={props.value}
+            value={draft ?? props.value}
             disabled={props.disabled}
-            onChange={(e) => {
-              const v = Number(e.target.value);
-              if (Number.isFinite(v)) props.onChange(clamp(v));
+            onChange={(e) => setDraft(e.target.value)}
+            onBlur={commit}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") commit();
+              if (e.key === "Escape") setDraft(null);
             }}
           />
           {props.unit ? <span className="cl-unit">{props.unit}</span> : null}
@@ -94,6 +112,14 @@ export function SliderView(props: {
         aria-valuetext={`${props.value}${props.unit ? " " + props.unit : ""}`}
         disabled={props.disabled}
         onChange={(e) => props.onChange(clamp(fromPos(Number(e.target.value))))}
+        onKeyDown={(e) => {
+          // On a log scale one position step can round back to the same value; step by value instead.
+          if (!log) return;
+          const dir = e.key === "ArrowRight" || e.key === "ArrowUp" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowDown" ? -1 : 0;
+          if (!dir) return;
+          e.preventDefault();
+          props.onChange(logStep(props.value, dir));
+        }}
       />
       <div className="cl-slider-scale" aria-hidden>
         <span>{props.min.toLocaleString("en-US")}</span>

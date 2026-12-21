@@ -1,0 +1,153 @@
+{
+ "url": "https://www.youtube.com/watch?v=4Lb-6rxZxx0",
+ "timings": {
+  "retrieve": 6785,
+  "identify": 7448,
+  "build": 5011
+ },
+ "source": {
+  "videoId": "4Lb-6rxZxx0",
+  "url": "https://www.youtube.com/watch?v=4Lb-6rxZxx0",
+  "title": "Monty Hall Problem - Numberphile",
+  "channel": "Numberphile",
+  "durationSeconds": 330,
+  "postedAt": "2014-05-22T12:00:05.000Z",
+  "thumbnailUrl": "https://i.ytimg.com/vi_webp/4Lb-6rxZxx0/maxresdefault.webp",
+  "captions": "retrieved",
+  "captionLanguage": "en",
+  "comments": "retrieved",
+  "commentCount": 20,
+  "traces": [
+   {
+    "tool": "sft /free/youtube/video",
+    "provider": "sft",
+    "endpoint": "/free/youtube/video",
+    "maxCost": 0,
+    "mode": "live",
+    "latencyMs": 4209,
+    "runId": "01MAB6BDFEQW0B1E9RWM0BPYA6",
+    "createdAt": "2026-12-21T02:19:38.128Z",
+    "retrievedAt": "2026-12-21T02:19:41.197Z",
+    "runMs": 3069,
+    "cost": {
+     "value": 0,
+     "currency": "USD"
+    },
+    "price": {
+     "value": 0,
+     "currency": "USD"
+    },
+    "outputSizeBytes": 1429,
+    "status": "ok",
+    "httpStatus": 200
+   },
+   {
+    "tool": "sft /free/youtube/transcript",
+    "provider": "sft",
+    "endpoint": "/free/youtube/transcript",
+    "maxCost": 0,
+    "mode": "live",
+    "latencyMs": 6757,
+    "runId": "01MAB6BDMYVHS9XW2FXAW7TRF5",
+    "createdAt": "2026-12-21T02:19:38.315Z",
+    "retrievedAt": "2026-12-21T02:19:43.563Z",
+    "runMs": 5248,
+    "cost": {
+     "value": 0,
+     "currency": "USD"
+    },
+    "price": {
+     "value": 0,
+     "currency": "USD"
+    },
+    "outputSizeBytes": 15890,
+    "status": "ok",
+    "httpStatus": 200
+   },
+   {
+    "tool": "sft /free/youtube/comments",
+    "provider": "sft",
+    "endpoint": "/free/youtube/comments",
+    "maxCost": 0,
+    "mode": "live",
+    "latencyMs": 4676,
+    "runId": "01MAB6BDR034J72GDTRPMQ3BDQ",
+    "createdAt": "2026-12-21T02:19:38.440Z",
+    "retrievedAt": "2026-12-21T02:19:41.568Z",
+    "runMs": 3128,
+    "cost": {
+     "value": 0,
+     "currency": "USD"
+    },
+    "price": {
+     "value": 0,
+     "currency": "USD"
+    },
+    "outputSizeBytes": 9507,
+    "status": "ok",
+    "httpStatus": 200
+   }
+  ]
+ },
+ "spec": {
+  "family": "monty_hall",
+  "claim": "In the Monty Hall problem, switching doors after the host reveals a goat wins the car two-thirds of the time over the long run.",
+  "claimOrigin": "source",
+  "evidence": {
+   "quote": "if you play this game over and over again, on average, you will win 2/3 of the time so switch is your strategy and you can't beat it",
+   "startMs": 156620
+  },
+  "question": "Over many games, how do the win rates for switching and staying settle when the host knows where the car is versus when the host opens a door at random?",
+  "focus": "host_knowledge",
+  "viewerQuestions": [
+   {
+    "paraphrase": "Why isn't the probability of winning 50/50 once one of the three doors has been opened?",
+    "commentUrl": "https://www.youtube.com/watch?v=4Lb-6rxZxx0&lc=Ught2sHCIwUz83gCoAEC"
+   },
+   {
+    "paraphrase": "Does the probability concentrate on the remaining door because Monty's choice is dependent rather than independent?",
+    "commentUrl": "https://www.youtube.com/watch?v=4Lb-6rxZxx0&lc=UgyIa0PHWHz26s10s2p4AaABAg"
+   }
+  ],
+  "assumptionSources": [
+   {
+    "id": "doors",
+    "origin": "source",
+    "quote": "Monty would come on to the show and he would have three doors",
+    "startMs": 12059
+   },
+   {
+    "id": "pick",
+    "origin": "source",
+    "quote": "Monty would give you the chance to choose door number 1, door number 2 or door number 3",
+    "startMs": 19650
+   },
+   {
+    "id": "host",
+    "origin": "source",
+    "quote": "a zonk. - (So- so he knew?) Well he knows everything right? He's the game show host. And then",
+    "startMs": 68250
+   },
+   {
+    "id": "offer",
+    "origin": "source",
+    "quote": "And then Monty looked at you in the face and say, 'do you like door number 1 or do you want to switch",
+    "startMs": 71520
+   }
+  ],
+  "analysis": {
+   "mode": "live",
+   "at": "2026-12-21T02:19:51.579Z",
+   "ms": 7448
+  }
+ },
+ "meta": {
+  "model": "google/gemini-4-hydrogen-free",
+  "attempt": 1,
+  "mode": "live"
+ },
+ "program": "root = Lab(\"Does the host's knowledge matter?\", \"Test whether switching still helps when the host guesses instead of knowing where the car is.\", [mainCols, explainerPanel, grounding, viewerPanel, limits])\n$protocol = \"knowing\"\n$trials = 1000\n$seed = 42\nmainCols = Columns([casesPanel, sideCol], \"wide-left\")\ncasesPanel = Panel(\"All six cases\", [question, caseGrid, results], \"result\")\nquestion = Question(\"Does switching still beat staying when the host opens an unpicked door at random instead of knowing where the car is?\")\ncaseGrid = CaseGrid($protocol)\nresults = MontyResults($protocol, $trials, $seed)\nsideCol = Panel(\"Controls\", [protocolChoice, trialsSlider, seedControl, presetBtn, resetBtn], \"controls\")\nprotocolChoice = ChoiceGroup(\"Host protocol\", [knowingChoice, randomChoice], $protocol)\nknowingChoice = Choice(\"knowing\", \"Host knows\", \"Always reveals a goat\")\nrandomChoice = Choice(\"random\", \"Host guesses\", \"Opens an unpicked door at random\")\ntrialsSlider = Slider(\"Simulated games\", 1, 100000, 1, \"games\", $trials, \"log\")\nseedControl = SeedControl($seed)\npresetBtn = ActionButton(\"Try guessing host\", Action([@Set($protocol, \"random\")]), \"primary\")\nresetBtn = ActionButton(\"Reset\", @Reset($protocol, $trials, $seed), \"ghost\")\nexplainerPanel = Panel(\"Why this happens\", [explainer, note])\nexplainer = MontyExplainer($protocol, $trials, $seed)\nnote = Note(\"The source video states that the host knows where the car is; switch the protocol above to see what changes when that assumption is dropped.\")\ngrounding = Panel(\"Grounding\", [SourceCard(), ClaimCard(), Assumptions($protocol)])\nviewerPanel = Panel(\"Viewer questions\", [ViewerQuestions()])\nlimits = Limits()",
+ "mode": "live",
+ "totalMs": 19244,
+ "recordedAt": "2026-12-21T02:19:51.579Z"
+}

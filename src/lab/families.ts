@@ -59,7 +59,7 @@ export const FAMILY_INFO: Record<Family, FamilyInfo> = {
         variable: true,
         evidence: /\b(host|monty|he|she)\b[^.]{0,25}\bknows?\b|knows where the (car|prize)|\b(always|never|will)\b[^.]{0,25}\b(open|opens|show|shows|reveal|reveals)\b[^.]{0,20}\bgoat/i,
       },
-      { id: "offer", text: "The host always offers the switch, whatever the first pick was.", evidence: /\b(want|like|chance|offer\w*|option)\b[^.]{0,20}\b(to )?(switch|change)\b/i },
+      { id: "offer", text: "Whenever the host shows a goat, the contestant is offered the switch, whatever the first pick was.", evidence: /\b(want|like|chance|offer\w*|option)\b[^.]{0,20}\b(to )?(switch|change)\b/i },
     ],
     bindings: {
       $protocol: { default: "knowing", describe: '"knowing" (host knows, always reveals a goat) or "random" (host opens an unpicked door at random)' },

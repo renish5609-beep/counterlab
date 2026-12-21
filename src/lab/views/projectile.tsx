@@ -11,7 +11,8 @@ export function TrajectoryPlotView(props: { angle: unknown; speed: unknown; heig
   const s = useSolve(props.angle, props.speed, props.height);
   const compare = props.compare ?? "both";
   const showOpt = compare === "optimal" || compare === "both";
-  const show45 = (compare === "45" || compare === "both") && Math.abs(s.optimalAngle - 45) > 0.05 && Math.abs(s.angleDeg - 45) > 0.05;
+  // The 45° reference is hidden only when it would sit exactly on the user's own path.
+  const show45 = (compare === "45" || (compare === "both" && Math.abs(s.optimalAngle - 45) > 0.05)) && Math.abs(s.angleDeg - 45) > 0.05;
   const paths = useMemo(() => {
     const base = { speed: s.speed, height: s.height };
     return {

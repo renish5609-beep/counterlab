@@ -1950,3 +1950,7 @@ dd.cl-metric-hint {
   font-size: 12px;
   font-weight: 400;
 }
+
+.cl-pill.is-default { background: #efece6; color: #4a4740; border: 1px dashed #b9b3a8; }
+.cl-genbar-main.is-recorded { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; color: #4a3a12; }
+.cl-btn-sm { padding: 0.3rem 0.75rem; font-size: 0.85rem; min-height: 32px; }

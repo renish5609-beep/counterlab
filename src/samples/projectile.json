@@ -1,0 +1,140 @@
+{
+ "url": "https://www.youtube.com/watch?v=kqSjeTZbiW0",
+ "timings": {
+  "retrieve": 7953,
+  "identify": 3496,
+  "build": 5425
+ },
+ "source": {
+  "videoId": "kqSjeTZbiW0",
+  "url": "https://www.youtube.com/watch?v=kqSjeTZbiW0",
+  "title": "Understanding the Range Equation of Projectile Motion",
+  "channel": "Flipping Physics",
+  "durationSeconds": 532,
+  "postedAt": "2014-06-10T17:13:01.000Z",
+  "thumbnailUrl": "https://i.ytimg.com/vi_webp/kqSjeTZbiW0/maxresdefault.webp",
+  "captions": "retrieved",
+  "captionLanguage": "en",
+  "comments": "retrieved",
+  "commentCount": 20,
+  "traces": [
+   {
+    "tool": "sft /free/youtube/video",
+    "provider": "sft",
+    "endpoint": "/free/youtube/video",
+    "maxCost": 0,
+    "mode": "live",
+    "latencyMs": 4850,
+    "runId": "01MAB6BDF20J2BZD4P6JFS3VBW",
+    "createdAt": "2026-12-21T02:19:38.104Z",
+    "retrievedAt": "2026-12-21T02:19:41.828Z",
+    "runMs": 3724,
+    "cost": {
+     "value": 0,
+     "currency": "USD"
+    },
+    "price": {
+     "value": 0,
+     "currency": "USD"
+    },
+    "outputSizeBytes": 1442,
+    "status": "ok",
+    "httpStatus": 200
+   },
+   {
+    "tool": "sft /free/youtube/transcript",
+    "provider": "sft",
+    "endpoint": "/free/youtube/transcript",
+    "maxCost": 0,
+    "mode": "live",
+    "latencyMs": 7923,
+    "runId": "01MAB6BDDJX4VJ23TMZVXAN4E6",
+    "createdAt": "2026-12-21T02:19:38.104Z",
+    "retrievedAt": "2026-12-21T02:19:44.891Z",
+    "runMs": 6787,
+    "cost": {
+     "value": 0,
+     "currency": "USD"
+    },
+    "price": {
+     "value": 0,
+     "currency": "USD"
+    },
+    "outputSizeBytes": 26156,
+    "status": "ok",
+    "httpStatus": 200
+   },
+   {
+    "tool": "sft /free/youtube/comments",
+    "provider": "sft",
+    "endpoint": "/free/youtube/comments",
+    "maxCost": 0,
+    "mode": "live",
+    "latencyMs": 4491,
+    "runId": "01MAB6BDDVYA1BZ1S2HZJYDZXZ",
+    "createdAt": "2026-12-21T02:19:38.098Z",
+    "retrievedAt": "2026-12-21T02:19:41.467Z",
+    "runMs": 3369,
+    "cost": {
+     "value": 0,
+     "currency": "USD"
+    },
+    "price": {
+     "value": 0,
+     "currency": "USD"
+    },
+    "outputSizeBytes": 4077,
+    "status": "ok",
+    "httpStatus": 200
+   }
+  ]
+ },
+ "spec": {
+  "family": "projectile",
+  "claim": "A launch angle of 45 degrees maximizes horizontal range for a projectile launched and landing at the same height with a fixed initial speed.",
+  "claimOrigin": "source",
+  "evidence": {
+   "quote": "a launch angle of 45° will give us the maximum range given the same magnitude initial velocity",
+   "startMs": 241680
+  },
+  "question": "Which launch angle maximizes horizontal range when initial speed and landing height are fixed?",
+  "focus": "launch_height",
+  "viewerQuestions": [],
+  "assumptionSources": [
+   {
+    "id": "drag",
+    "origin": "default"
+   },
+   {
+    "id": "gravity",
+    "origin": "source",
+    "quote": "The acceleration due to gravity here on planet Earth is positive 9.81 m/s²",
+    "startMs": 141800
+   },
+   {
+    "id": "ground",
+    "origin": "default"
+   },
+   {
+    "id": "height",
+    "origin": "source",
+    "quote": "All right, because it starts and ends the same height",
+    "startMs": 65720
+   }
+  ],
+  "analysis": {
+   "mode": "live",
+   "at": "2026-12-21T02:19:48.783Z",
+   "ms": 3494
+  }
+ },
+ "meta": {
+  "model": "google/gemini-4-hydrogen-free",
+  "attempt": 1,
+  "mode": "live"
+ },
+ "program": "root = Lab(\"Does launch height change the best angle?\", \"Raise the launch point above the landing ground to test the video's equal-height assumption.\", [question, mainCols, groundingPanel, limits])\n\n$angle = 45\n$speed = 20\n$height = 0\n\nquestion = Question(\"How does launching from higher ground change the angle that gives the farthest horizontal range?\")\n\nmainCols = Columns([controlsPanel, resultsPanel], \"wide-right\")\n\ncontrolsPanel = Panel(\"Controls\", [heightSlider, angleSlider, speedSlider, raiseHeightBtn, resetBtn, controlNote], \"controls\")\nheightSlider = Slider(\"Launch height\", 0, 100, 1, \"m\", $height, \"linear\")\nangleSlider = Slider(\"Launch angle\", 0, 90, 1, \"°\", $angle, \"linear\")\nspeedSlider = Slider(\"Launch speed\", 1, 100, 1, \"m/s\", $speed, \"linear\")\nraiseHeightBtn = ActionButton(\"Raise launch height\", @Set($height, 20), \"primary\")\nresetBtn = ActionButton(\"Reset\", @Reset($angle, $speed, $height), \"ghost\")\ncontrolNote = Note(\"Compare the current path against the optimal-angle and 45-degree paths as you raise the launch height.\")\n\nresultsPanel = Panel(\"Trajectory and range\", [trajectory, metrics, explainer], \"result\")\ntrajectory = TrajectoryPlot($angle, $speed, $height, \"both\")\nmetrics = ProjectileMetrics($angle, $speed, $height)\nexplainer = ProjectileExplainer($angle, $speed, $height)\n\ngroundingPanel = Panel(\"Grounding\", [SourceCard(), ClaimCard(), Assumptions($height)], \"plain\")\nlimits = Limits()",
+ "mode": "live",
+ "totalMs": 16875,
+ "recordedAt": "2026-12-21T02:19:48.783Z"
+}

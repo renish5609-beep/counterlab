@@ -98,32 +98,46 @@ function parseJsonObject(text: string): unknown {
   }
 }
 
-const norm = (s: string) =>
-  s
-    .toLowerCase()
-    .replace(/[’']/g, "")
-    .replace(/[^a-z0-9]+/g, " ")
-    .trim();
+/**
+ * Caption tokens: words and whole numbers (decimals kept together), plus the symbols that change a
+ * statement's meaning (comparison, equality, plus/minus, percent, degree, ratio slash). Comparing
+ * whole tokens keeps "> 45" distinct from "< 45" and "4" from "45".
+ */
+const TOKEN = /[\p{L}\p{N}]+(?:['’]\p{L}+)*(?:[.,]\p{N}+)*|[<>=≤≥≠≈±×÷%°/+−]|-(?=\s*\p{N})/gu;
 
-/** Accept a quote only if it appears verbatim (modulo case/punctuation) in the captions; find its timestamp. */
+function tokens(s: string) {
+  const out: Array<{ t: string; start: number; end: number }> = [];
+  for (const m of s.matchAll(TOKEN)) {
+    const t = m[0].toLowerCase().replace(/['’]/g, "").replace(/,(?=\p{N}{3}\b)/gu, "").replace(/^-$/, "−");
+    out.push({ t, start: m.index!, end: m.index! + m[0].length });
+  }
+  return out;
+}
+
+/**
+ * Accept a quote only if its tokens appear as a contiguous run in the captions. Returns the
+ * caption text itself (not the model's wording) and the start time of the segment it begins in.
+ */
 export function verifyQuote(quote: string, transcript: Transcript | null): ClaimEvidence | undefined {
   if (!transcript || !quote) return undefined;
-  const q = norm(quote);
-  if (q.split(" ").length < 4) return undefined;
-  let full = "";
-  const starts: Array<{ at: number; startMs: number }> = [];
-  for (const seg of transcript.segments) {
-    const t = norm(seg.text);
-    if (!t) continue;
-    if (full) full += " ";
-    starts.push({ at: full.length, startMs: seg.startMs });
-    full += t;
+  const q = tokens(quote).map((x) => x.t);
+  if (q.filter((t) => /\p{L}/u.test(t)).length < 4) return undefined;
+  const flat: Array<{ t: string; seg: number; start: number; end: number }> = [];
+  transcript.segments.forEach((seg, i) => {
+    for (const tok of tokens(seg.text)) flat.push({ ...tok, seg: i });
+  });
+  outer: for (let i = 0; i + q.length <= flat.length; i++) {
+    for (let j = 0; j < q.length; j++) if (flat[i + j].t !== q[j]) continue outer;
+    const first = flat[i];
+    const last = flat[i + q.length - 1];
+    const parts: string[] = [];
+    for (let s = first.seg; s <= last.seg; s++) {
+      const text = transcript.segments[s].text;
+      parts.push(text.slice(s === first.seg ? first.start : 0, s === last.seg ? last.end : text.length));
+    }
+    return { quote: parts.join(" ").replace(/\s+/g, " ").trim(), startMs: transcript.segments[first.seg].startMs };
   }
-  const idx = full.indexOf(q);
-  if (idx < 0) return undefined;
-  let startMs = starts[0]?.startMs;
-  for (const s of starts) if (s.at <= idx) startMs = s.startMs;
-  return { quote: quote.trim().replace(/\s+/g, " "), startMs };
+  return undefined;
 }
 
 const WORDS = (s: string) => s.split(/\s+/).filter(Boolean);
@@ -183,9 +197,11 @@ const DEFAULT_CLAIM: Record<Family, string> = {
 };
 
 export async function extractSpec(input: ExtractInput, signal?: AbortSignal): Promise<ExtractResult> {
-  const haystack = [input.video.title, input.video.text, input.transcript?.text, input.userClaim].filter(Boolean).join("\n");
+  // Only retrieved source text counts: a typed claim must not make an unrelated video look relevant.
+  const haystack = [input.video.title, input.video.text, input.transcript?.text].filter(Boolean).join("\n");
   let out: z.infer<typeof modelOutput> | null = null;
   let lastError = "";
+  let lastCause: unknown;
   for (let attempt = 0; attempt < 2 && !out; attempt++) {
     try {
       const { text } = await generateText({
@@ -199,11 +215,12 @@ export async function extractSpec(input: ExtractInput, signal?: AbortSignal): Pr
       if (parsed.success) out = parsed.data;
       else lastError = "The model's claim analysis did not match the expected format.";
     } catch (e) {
-      lastError = (e as Error)?.message ?? "Claim analysis failed.";
+      lastError = "Claim analysis failed.";
+      lastCause = e;
       if (signal?.aborted) break;
     }
   }
-  if (!out) throw new Error(lastError || "Claim analysis failed.");
+  if (!out) throw lastCause ?? new Error(lastError || "Claim analysis failed.");
 
   if (!isFamily(out.family)) {
     return {
@@ -214,9 +231,14 @@ export async function extractSpec(input: ExtractInput, signal?: AbortSignal): Pr
     };
   }
   const family = out.family;
-  // Deterministic guard: the family's terms must appear in the source or the user's claim.
+  // Deterministic guard: the family's terms must appear in the retrieved source itself.
   if (!FAMILY_INFO[family].evidenceTerms.test(haystack)) {
-    return { ok: false, reason: "The model suggested a supported experiment, but the retrieved source doesn't mention it, so CounterLab won't guess." };
+    return {
+      ok: false,
+      reason: input.userClaim
+        ? "Your claim fits a CounterLab experiment, but this video's title, description and captions don't discuss it, so CounterLab won't present the video as its source. Try a video about that topic."
+        : "The model suggested a supported experiment, but the retrieved source doesn't mention it, so CounterLab won't guess.",
+    };
   }
   const userClaim = input.userClaim?.trim();
   if (userClaim && (out.userClaimFits === false || !CLAIM_TERMS[family].test(userClaim))) {
@@ -225,7 +247,8 @@ export async function extractSpec(input: ExtractInput, signal?: AbortSignal): Pr
       reason: `Your claim doesn't match the ${FAMILY_INFO[family].label} experiment this source supports, so CounterLab won't force it into one. Rephrase it as a claim about ${family === "monty_hall" ? "the Monty Hall game (doors, host, switching)" : "projectile launch angle, speed, height or range"}, or leave it empty to use the video's claim.`,
     };
   }
-  const claim = clip(userClaim || out.claim || DEFAULT_CLAIM[family], 280).replace(/\s+/g, " ");
+  const modelClaim = out.claim.trim();
+  const claim = clip(userClaim || modelClaim || DEFAULT_CLAIM[family], 280).replace(/\s+/g, " ");
   const evidence = verifyQuote(out.quote, input.transcript);
   const comments = input.comments?.comments ?? [];
   const seen = new Set<number>();
@@ -246,7 +269,8 @@ export async function extractSpec(input: ExtractInput, signal?: AbortSignal): Pr
     spec: {
       family,
       claim,
-      claimOrigin: userClaim ? "user" : "source",
+      // "standard" = the textbook statement, used when the model named no claim: never shown as the video's words.
+      claimOrigin: userClaim ? "user" : modelClaim ? "source" : "standard",
       evidence,
       question: q.endsWith("?") && q.length >= 15 ? clip(q, 200) : FALLBACK_QUESTION[family],
       // Without a typed claim, the lab tests the video's key assumption (host knowledge, launch height).

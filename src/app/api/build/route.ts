@@ -65,10 +65,29 @@ export async function POST(req: Request) {
       };
       try {
         send({ type: "stage", stage: "retrieve", status: "active", detail: "Asking Monid for the video, captions and comments" });
-        const [video, transcript, comments] = await Promise.all([
-          runYouTube("video", videoId),
-          runYouTube("transcript", videoId),
-          runYouTube("comments", videoId),
+        // Comments are optional context: once the video and captions are back, wait at most 3 s more.
+        const commentsP = runYouTube("comments", videoId);
+        const [video, transcript] = await Promise.all([runYouTube("video", videoId), runYouTube("transcript", videoId)]);
+        const comments = await Promise.race([
+          commentsP,
+          new Promise<Awaited<typeof commentsP>>((r) =>
+            setTimeout(
+              () =>
+                r({
+                  data: null,
+                  trace: {
+                    tool: "sft /free/youtube/comments",
+                    provider: "sft",
+                    endpoint: "/free/youtube/comments",
+                    maxCost: 0,
+                    status: "unavailable",
+                    mode: "live",
+                    note: "Comments were still loading, so this build went ahead without them.",
+                  },
+                }),
+              3000,
+            ),
+          ),
         ]);
         if (!video.data) {
           send({ type: "stage", stage: "retrieve", status: "error" });
@@ -147,9 +166,12 @@ export async function POST(req: Request) {
         if (out.mode === "aborted") return;
         lap("build");
         send({ type: "stage", stage: "build", status: out.mode === "live" ? "done" : "error" });
+        // The validated, stripped program. The client treats the lab as complete only after this.
+        send({ type: "final", program: out.program, mode: out.mode });
         send({ type: "done", totalMs: Date.now() - t0 });
       } catch (e) {
-        send({ type: "error", message: (e as Error)?.message ?? "Unexpected error.", retryable: true });
+        console.error("build failed", (e as Error)?.name);
+        send({ type: "error", message: "Something went wrong while building this lab. Try again.", retryable: true });
       } finally {
         try {
           controller.close();

@@ -23,14 +23,24 @@ YouTube URL ─▶ strict URL check, same-origin + rate limit
                   provenance kept per call: runId, createdAt, completedAt, cost, price, HTTP, live/cached
              ─▶ claim analysis (model via OpenUI Gateway, JSON, schema-validated, reasoning_effort low)
                   • family must be monty_hall | projectile | unsupported; family terms must appear in the source
-                  • claim quote must appear verbatim in Monid's captions (else dropped)
+                  • family terms must appear in the retrieved source itself (a typed claim can't make an
+                    unrelated video relevant)
+                  • claim quote must match the captions token for token, keeping operators and whole numbers
+                    ("> 45" ≠ "< 45", "4" ≠ "45"); the caption text itself is shown, not the model's wording
+                  • if the model names no claim, the textbook statement is used and labelled "standard
+                    statement · not quoted from the video"
                   • each model assumption is matched to a verbatim caption excerpt + timestamp, or marked
                     "standard model assumption, not stated in the video"
                   • focus: what the claim is about (e.g. host knowledge / long run / single game)
              ─▶ UI generation (OpenUI Gateway, streamed OpenUI Lang)
                   • brief = family, claim, question, focus, $variables, which assumptions the video states
-                  • program validated (Lab root, core results, every $variable declared, one family)
+                  • program validated on the parsed tree reachable from root: no parse errors or unresolved
+                    refs, every family visual bound to the exact $variables in order (no constants), a control
+                    per variable within the kernel's range, in-range defaults and presets, a full @Reset, and
+                    SourceCard, ClaimCard, Assumptions and Limits present
                   • 2 live attempts, then a clearly labelled stored layout
+                  • the server sends the validated program in a final event; the browser shows a lab as
+                    finished only after it. A stream that stops early is discarded, never shown as done
              ─▶ <Renderer> in the browser; controls bound to $variables; kernels recompute every number
 ```
 
@@ -52,6 +62,9 @@ YouTube URL ─▶ strict URL check, same-origin + rate limit
   - "Over many games, the switching win rate settles near two thirds." Leads with the convergence chart and the games slider.
   - "In any single game, switching beats staying." Puts the door walkthrough and the six cases side by side; no convergence chart.
 - Moving a control changes OpenUI reactive state only. The e2e suite asserts zero network requests after the build.
+
+### Instant samples
+The two sample buttons open a **recorded run**: a real build of this app (Monid run ids, model analysis, validated OpenUI program) saved in `src/samples/` and replayed through the same `<Renderer>` with no network call. It opens in well under a second and is labelled "Recorded run · <time> · nothing fetched now". The Evidence trail marks its Monid rows "Recorded live call". **Run it live** repeats the build for real; the label then changes to "Composed live by OpenUI · validated" (or "cached" rows where the server reused a Monid result).
 
 ### Latency
 Measured on the production build (free model):
@@ -113,6 +126,7 @@ Both keys are server-only: they are read only in `src/server/*` and never use a 
 | `node --experimental-strip-types scripts/gateway-smoke.mjs <model> cloud <monty_hall\|projectile>` | Credentialed smoke test: one Gateway generation, parsed and validated |
 
 ## Security and abuse controls
+- Errors shown to visitors are stable messages. Gateway's own text is passed through only for typed quota or billing refusals, which name the limit and its reset.
 - Keys are read only in `src/server/*` (`server-only`), never `NEXT_PUBLIC_`; Monid errors never echo headers.
 - `/api/build` accepts only same-origin JSON POSTs (cross-origin 403, wrong content type 415), bodies up to 4 KB (413), a strict YouTube URL allowlist (400), and 12 builds per 10 minutes per IP (429).
 - Monid spend is capped at 0 USD per call, plus a daily live-call ceiling per instance.
@@ -123,6 +137,8 @@ Both keys are server-only: they are read only in `src/server/*` and never use a 
 - Only two experiment families. Anything else is refused rather than faked.
 - Claim extraction uses a free model. It is constrained and checked (schema, family guard, verbatim quotes), but its paraphrase of the claim can be imperfect. User-typed claims are labelled as such.
 - Assumption evidence comes from verbatim caption matches. A video can state an assumption in words the matcher misses, in which case it is shown as "not stated in the video". It is never the other way round: an excerpt is shown only if it appears in the captions.
+- Sample buttons show a recorded run, not a live one (clearly labelled); use "Run it live" or paste a URL for a live build.
+- Monid outputs are checked for the requested video id and non-empty content (fresh and cached). Empty comments are treated as unavailable, and comments that take more than 3 s longer than the captions are skipped for that build.
 - Monid's free tier has a daily limit per workspace. When it is reached, uncached videos fail with a clear message.
 - The rate limiter, caches and live-call ceiling are in memory, per server instance; on serverless they reset when instances recycle.
 - If live UI generation fails twice, a stored program for that lab (previously generated by the model through Gateway) is shown and labelled. The numbers still come from the same kernels.

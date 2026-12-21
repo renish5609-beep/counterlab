@@ -87,6 +87,7 @@ export function solveProjectile(angle: unknown, speed: unknown, height: unknown)
 
 /** Points along the path from launch until impact (never below the landing plane). */
 export function trajectory(input: ProjectileInput, samples = 80): Array<{ x: number; y: number }> {
+  samples = Number.isFinite(samples) ? Math.max(1, Math.floor(samples)) : 80;
   const t = flightTime(input);
   const vx = speed_x(input);
   const vy = input.speed * Math.sin(rad(input.angleDeg));

@@ -62,7 +62,11 @@ export function ClaimCardView({ label }: { label?: string }) {
         {spec.claimOrigin === "user" ? (
           <span className="cl-pill is-user">Provided by you</span>
         ) : (
-          <span className="cl-pill is-extracted">Paraphrased from the video by the model</span>
+          spec.claimOrigin === "standard" ? (
+            <span className="cl-pill is-default">Standard statement of the problem · not quoted from the video</span>
+          ) : (
+            <span className="cl-pill is-extracted">Paraphrased from the video by the model</span>
+          )
         )}
         {ev ? (
           <>

@@ -52,21 +52,159 @@ export interface ProgramCheck {
   problems: string[];
 }
 
-/** Validate a finished program: parses, roots at Lab, includes the core result and declares every binding. */
+/** Allowed values for each binding; also bounds every control and preset that writes it. */
+const RANGES: Record<string, { min: number; max: number; int?: boolean } | { oneOf: string[] }> = {
+  $protocol: { oneOf: ["knowing", "random"] },
+  $trials: { min: 1, max: 100000, int: true },
+  $seed: { min: 0, max: 999999, int: true },
+  $angle: { min: 0, max: 90 },
+  $speed: { min: 1, max: 100 },
+  $height: { min: 0, max: 100 },
+};
+
+/** Each family visual and the exact, ordered state references its props must be bound to. */
+const VISUAL_ARGS: Record<Family, Record<string, [string, string][]>> = {
+  monty_hall: {
+    CaseGrid: [["protocol", "$protocol"]],
+    MontyResults: [["protocol", "$protocol"], ["trials", "$trials"], ["seed", "$seed"]],
+    DoorStage: [["protocol", "$protocol"], ["trials", "$trials"], ["seed", "$seed"]],
+    Convergence: [["protocol", "$protocol"], ["trials", "$trials"], ["seed", "$seed"]],
+    MontyExplainer: [["protocol", "$protocol"], ["trials", "$trials"], ["seed", "$seed"]],
+  },
+  projectile: {
+    TrajectoryPlot: [["angle", "$angle"], ["speed", "$speed"], ["height", "$height"]],
+    RangeCurve: [["angle", "$angle"], ["speed", "$speed"], ["height", "$height"]],
+    ProjectileMetrics: [["angle", "$angle"], ["speed", "$speed"], ["height", "$height"]],
+    ProjectileExplainer: [["angle", "$angle"], ["speed", "$speed"], ["height", "$height"]],
+  },
+};
+const GROUNDING = ["SourceCard", "ClaimCard", "Assumptions", "Limits"];
+const CONTROLS = new Set(["ChoiceGroup", "Slider", "SeedControl"]);
+
+type Node = { type?: string; typeName?: string; props?: Record<string, unknown>; partial?: boolean };
+type Expr = { k?: string; n?: string; v?: unknown; name?: string; args?: Expr[] };
+
+function inRange(name: string, value: unknown): boolean {
+  const r = RANGES[name];
+  if (!r) return false;
+  if ("oneOf" in r) return typeof value === "string" && r.oneOf.includes(value);
+  return typeof value === "number" && Number.isFinite(value) && value >= r.min && value <= r.max && (!r.int || Number.isInteger(value));
+}
+
+const isRef = (x: unknown, name?: string): x is Expr =>
+  !!x && typeof x === "object" && (x as Expr).k === "StateRef" && (name === undefined || (x as Expr).n === name);
+const literal = (x: unknown) => {
+  if (x === null || typeof x !== "object") return x;
+  const e = x as Expr;
+  return e.k === "Num" || e.k === "Str" ? e.v : undefined;
+};
+
+/**
+ * Validate a finished program against what the browser will actually render: the parsed tree
+ * reachable from root, not the raw text. Rejects truncated or unresolved programs, family visuals
+ * bound to constants or the wrong variables, missing or out-of-range controls, presets and resets,
+ * and missing grounding components.
+ */
 export function checkProgram(program: string, family: Family): ProgramCheck {
   const problems: string[] = [];
-  const parsed = createParser(library.schema as never, library.root).parse(program);
+  const parsed = createParser(library.schema as never, library.root).parse(program) as unknown as {
+    root?: Node;
+    meta: { incomplete?: boolean; unresolved?: string[]; errors: { code: string; message?: string }[] };
+    stateDeclarations?: Record<string, unknown>;
+  };
   if (parsed.root?.typeName !== "Lab") problems.push("root is not Lab");
-  const fatal = parsed.meta.errors.filter((e: { code: string }) => ["parse-failed", "parse-exception", "no-root"].includes(e.code));
-  if (fatal.length) problems.push("parse failed");
-  for (const c of CORE[family]) if (!new RegExp(`\\b${c}\\(`).test(program)) problems.push(`missing ${c}`);
-  for (const v of Object.keys(FAMILY_INFO[family].bindings)) {
-    const re = new RegExp(`^\\${v}\\s*=`, "m");
-    if (!re.test(program)) problems.push(`missing declaration ${v}`);
+  if (parsed.meta.incomplete) problems.push("program is incomplete");
+  if (parsed.meta.unresolved?.length) problems.push(`unresolved references: ${parsed.meta.unresolved.join(", ")}`);
+  for (const e of parsed.meta.errors) problems.push(`parse error: ${e.code}`);
+
+  // Walk only what is reachable from root: orphan statements never render.
+  const reached: Node[] = [];
+  const walk = (x: unknown) => {
+    if (Array.isArray(x)) return x.forEach(walk);
+    if (!x || typeof x !== "object") return;
+    const n = x as Node;
+    if (n.type === "element") {
+      reached.push(n);
+      if (n.partial) problems.push(`partial ${n.typeName}`);
+      Object.values(n.props ?? {}).forEach(walk);
+    }
+  };
+  walk(parsed.root);
+  const used = (name: string) => reached.filter((n) => n.typeName === name);
+
+  const visuals = VISUAL_ARGS[family];
+  const other = VISUAL_ARGS[family === "monty_hall" ? "projectile" : "monty_hall"];
+  for (const c of CORE[family]) if (!used(c).length) problems.push(`missing ${c}`);
+  for (const c of GROUNDING) if (!used(c).length) problems.push(`missing ${c}`);
+  for (const n of reached) {
+    if (n.typeName && n.typeName in other) problems.push(`uses the other family's ${n.typeName}`);
+    const spec = n.typeName ? visuals[n.typeName] : undefined;
+    if (!spec) continue;
+    for (const [prop, ref] of spec) {
+      if (!isRef(n.props?.[prop], ref)) problems.push(`${n.typeName}.${prop} is not bound to ${ref}`);
+    }
   }
-  const other = family === "monty_hall" ? /\b(TrajectoryPlot|RangeCurve|ProjectileMetrics|ProjectileExplainer)\(/ : /\b(DoorStage|CaseGrid|MontyResults|Convergence|MontyExplainer)\(/;
-  if (other.test(program)) problems.push("uses the other family's components");
-  return { ok: problems.length === 0, problems };
+
+  const vars = Object.keys(FAMILY_INFO[family].bindings);
+  const decl = parsed.stateDeclarations ?? {};
+  for (const v of vars) {
+    if (decl[v] === undefined || decl[v] === null) problems.push(`missing declaration ${v}`);
+    else if (!inRange(v, decl[v])) problems.push(`default for ${v} out of range`);
+  }
+
+  // Every variable needs a reachable control, and controls may not exceed the kernel's range.
+  for (const v of vars) {
+    const ctl = reached.filter((n) => n.typeName && CONTROLS.has(n.typeName) && isRef(n.props?.value, v));
+    if (!ctl.length) problems.push(`no control for ${v}`);
+    for (const c of ctl) {
+      if (c.typeName === "Slider") {
+        const min = n2(c.props?.min), max = n2(c.props?.max);
+        if (!inRange(v, min) || !inRange(v, max) || min >= max) problems.push(`slider for ${v} out of range`);
+      }
+      if (c.typeName === "ChoiceGroup") {
+        const opts = (c.props?.options ?? c.props?.children ?? []) as Node[];
+        for (const o of Array.isArray(opts) ? opts : []) {
+          const val = o?.props?.value;
+          if (val !== undefined && !inRange(v, val)) problems.push(`choice ${String(val)} for ${v} out of range`);
+        }
+      }
+    }
+  }
+
+  // Presets write only known variables with in-range values; one reset restores every variable.
+  let fullReset = false;
+  for (const b of used("ActionButton")) {
+    // Collect every Set/Reset inside the action, however it is wrapped (Action([...]), arrays).
+    const steps: Expr[] = [];
+    const collect = (x: unknown) => {
+      if (Array.isArray(x)) return x.forEach(collect);
+      if (!x || typeof x !== "object") return;
+      const e = x as Expr & { els?: unknown; items?: unknown };
+      if (e.k === "Comp" && (e.name === "Set" || e.name === "Reset")) steps.push(e);
+      else Object.values(e).forEach(collect);
+    };
+    collect(b.props?.action);
+    for (const s of steps) {
+      if (s?.k !== "Comp") continue;
+      if (s.name === "Set") {
+        const [ref, val] = s.args ?? [];
+        if (!isRef(ref) || !vars.includes(ref.n!)) problems.push("preset writes an unknown variable");
+        else if (!inRange(ref.n!, literal(val))) problems.push(`preset for ${ref.n} out of range`);
+      }
+      if (s.name === "Reset") {
+        const names = (s.args ?? []).filter((x) => isRef(x)).map((x) => x.n);
+        if (vars.every((v) => names.includes(v))) fullReset = true;
+      }
+    }
+  }
+  if (!fullReset) problems.push("no reset covering every variable");
+
+  return { ok: problems.length === 0, problems: [...new Set(problems)] };
+}
+
+function n2(x: unknown) {
+  const v = literal(x);
+  return typeof v === "number" ? v : NaN;
 }
 
 export interface ComposeCallbacks {

@@ -1,6 +1,6 @@
 import type { Family } from "./families";
 
-export type RetrievalMode = "live" | "cached" | "offline-fixture";
+export type RetrievalMode = "live" | "cached" | "recorded" | "offline-fixture";
 
 export interface ToolTrace {
   /** Monid provider + endpoint, e.g. "sft /free/youtube/video". */
@@ -71,7 +71,7 @@ export interface ViewerQuestion {
 export interface ExperimentSpec {
   family: Family;
   claim: string;
-  claimOrigin: "user" | "source";
+  claimOrigin: "user" | "source" | "standard";
   evidence?: ClaimEvidence;
   question: string;
   /** What the claim is mainly about (a key of FOCI[family]). */
@@ -99,4 +99,5 @@ export type BuildEvent =
   | { type: "error"; message: string; retryable: boolean }
   | { type: "ui-reset" }
   | { type: "timing"; stage: "retrieve" | "identify" | "build"; ms: number }
+  | { type: "final"; program: string; mode: "live" | "offline-fixture" }
   | { type: "done"; totalMs?: number };

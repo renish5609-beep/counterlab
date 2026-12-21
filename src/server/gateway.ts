@@ -41,17 +41,26 @@ export function gatewayConfigured() {
   return Boolean(process.env.THESYS_API_KEY);
 }
 
-/** Pull Gateway's own error message out of an AI SDK error, without request details. */
+/** Gateway refusal types whose message tells the operator which limit was hit and how to fix it. */
+const ACTIONABLE = /^(limit_exceeded|promotion_blocked|insufficient_balance|org_blocked|org_inactive|enrollment_incomplete)$/;
+
+/**
+ * Public-safe message for a failed model call. Gateway's own message is passed through only for
+ * typed billing and quota refusals (it names the limit and its reset). Anything else becomes a
+ * stable message, so stack traces, URLs or provider internals never reach the browser.
+ */
 export function gatewayErrorMessage(error: unknown): string {
-  const e = error as { responseBody?: string; message?: string; data?: { error?: { message?: string } } };
+  const e = error as { name?: string; responseBody?: string; statusCode?: number; data?: { error?: { message?: string; type?: string } } };
+  let err: { message?: string; type?: string } | undefined = e?.data?.error;
   try {
-    if (e?.data?.error?.message) return e.data.error.message;
-    if (e?.responseBody) {
-      const body = JSON.parse(e.responseBody);
-      if (body?.error?.message) return String(body.error.message);
-    }
+    if (!err && e?.responseBody) err = JSON.parse(e.responseBody)?.error;
   } catch {
-    // fall through
+    // not JSON
   }
-  return e?.message ? String(e.message).slice(0, 300) : "The model request failed.";
+  if (err?.type && ACTIONABLE.test(err.type) && err.message) return String(err.message).slice(0, 400);
+  const status = e?.statusCode;
+  if (status === 401 || status === 403 || (err?.type && /auth|api_key|permission/.test(err.type))) return "The model service rejected this app's credentials.";
+  if (status === 429) return "The model service is busy right now. Try again in a minute.";
+  if (e?.name === "AbortError" || e?.name === "TimeoutError") return "The model request timed out.";
+  return "The model request failed. Try again.";
 }

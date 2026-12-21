@@ -53,6 +53,28 @@ type Endpoint = "video" | "transcript" | "comments";
 const schemas = { video: videoSchema, transcript: transcriptSchema, comments: commentsSchema } as const;
 type Output<E extends Endpoint> = z.infer<(typeof schemas)[E]>;
 
+/**
+ * Content checks beyond the schema: the output must describe the requested video and carry real
+ * content. Applied to fresh responses and to every cache read. Returns a problem, or null if usable.
+ */
+export function outputProblem(endpoint: Endpoint, videoId: string, data: unknown): string | null {
+  const parsed = schemas[endpoint].safeParse(data);
+  if (!parsed.success) return "unexpected shape";
+  const d = parsed.data as Record<string, unknown>;
+  const id = endpoint === "video" ? d.id : d.videoId;
+  if (id !== videoId) return "output is for a different video";
+  if (endpoint === "video" && !String(d.title ?? "").trim()) return "video has no title";
+  if (endpoint === "transcript") {
+    const t = parsed.data as z.infer<typeof transcriptSchema>;
+    if (!t.text.trim()) return "transcript is empty";
+    if (!t.segments.some((x) => x.text.trim())) return "transcript has no segments";
+    if (t.segments.some((x) => !Number.isFinite(x.startMs) || x.startMs < 0)) return "transcript has invalid timestamps";
+  }
+  if (endpoint === "comments" && !(parsed.data as z.infer<typeof commentsSchema>).comments.some((c) => c.id && c.text.trim()))
+    return "no comments";
+  return null;
+}
+
 export interface MonidResult<E extends Endpoint> {
   data: Output<E> | null;
   trace: ToolTrace;
@@ -66,6 +88,7 @@ interface Entry {
   cost?: { value: number; currency: string };
   price?: { value: number; currency: string };
   outputSizeBytes?: number;
+  providerStatus?: number;
   output: unknown;
 }
 
@@ -166,13 +189,13 @@ export async function runYouTube<E extends Endpoint>(endpoint: E, videoId: strin
   const cached = await readCache(key);
   if (cached) {
     const parsed = schemas[endpoint].safeParse(cached.output);
-    if (parsed.success) {
+    if (parsed.success && !outputProblem(endpoint, videoId, cached.output)) {
       return {
         data: parsed.data as Output<E>,
         trace: {
           ...base,
           status: "ok",
-          httpStatus: 200,
+          httpStatus: cached.providerStatus,
           mode: "cached",
           retrievedAt: cached.retrievedAt,
           createdAt: cached.createdAt,
@@ -234,8 +257,12 @@ export async function runYouTube<E extends Endpoint>(endpoint: E, videoId: strin
     if (response.status === 402 || body?.status === "BLOCKED" || body?.errorCode === "MAX_COST_EXCEEDED")
       return { data: null, trace: { ...meta, status: "error", httpStatus: response.status, note: "Monid blocked the call: it would have cost money, and CounterLab caps spend at $0." } };
     const parsed = schemas[endpoint].safeParse(body?.output);
-    if (!response.ok || body?.status !== "COMPLETED" || (providerStatus ?? 200) >= 400 || !parsed.success)
+    if (!response.ok || body?.status !== "COMPLETED" || (providerStatus !== undefined && providerStatus >= 400) || !parsed.success)
       return { data: null, trace: { ...meta, status: "error", httpStatus, note: "Monid returned no usable data." } };
+    const problem = outputProblem(endpoint, videoId, parsed.data);
+    if (problem === "no comments" || problem === "transcript is empty" || problem === "transcript has no segments")
+      return { data: null, trace: { ...meta, status: "unavailable", httpStatus: providerStatus, note: "Monid ran, but returned nothing for this video." } };
+    if (problem) return { data: null, trace: { ...meta, status: "error", httpStatus: providerStatus, note: `Monid's response was rejected: ${problem}.` } };
     const retrievedAt = body.completedAt ?? new Date().toISOString();
     await writeCache(key, {
       savedAt: Date.now(),
@@ -245,9 +272,11 @@ export async function runYouTube<E extends Endpoint>(endpoint: E, videoId: strin
       cost: body.cost,
       price: body.price?.amount,
       outputSizeBytes: body.outputSizeBytes,
+      providerStatus,
       output: parsed.data,
     });
-    return { data: parsed.data as Output<E>, trace: { ...meta, status: "ok", httpStatus: 200, retrievedAt } };
+    // Only the provider status Monid reported; never an assumed 200.
+    return { data: parsed.data as Output<E>, trace: { ...meta, status: "ok", httpStatus: providerStatus, retrievedAt } };
   })();
   inflight.set(key, p as Promise<MonidResult<Endpoint>>);
   try {
